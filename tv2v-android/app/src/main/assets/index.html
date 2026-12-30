@@ -34,6 +34,8 @@ button{cursor:pointer}
 .nm{padding:6px 8px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .star{position:absolute;top:4px;right:4px;padding:2px 8px;background:#000a}
 .prog{position:absolute;left:0;bottom:0;height:5px;background:#22c55e}
+.qrbtn{background:#10301f;border:2px solid #22c55e;color:#eafff1;font-weight:700;font-size:19px;padding:15px 14px}
+form.login{gap:8px}form.login h1{font-size:30px}
 .qrbox{background:#fff;border-radius:16px;padding:16px;text-align:center}.qrbox img{width:min(320px,80vw);height:auto;image-rendering:pixelated}.qrcode-txt{word-break:break-all;color:#8f8;font-size:13px}
 form{max-width:440px;margin:auto;display:flex;flex-direction:column;gap:10px}
 form label{display:flex;flex-direction:column;gap:6px}form label input{width:100%}
@@ -63,6 +65,7 @@ input{max-width:100%;min-width:0}input[type=file]{width:100%}
 (function(){
   function esc(x){return String(x==null?'':x).replace(/[&<>"']/g,function(c){return '&#'+c.charCodeAt(0)+';'})}
   window.__tv2vRetry=function(){location.reload()};
+  window.__tv2vQr=function(){try{localStorage.setItem('tv2v_open_qr','1')}catch(e){}location.reload()};
   window.__tv2vClear=function(){try{localStorage.removeItem('tv2v_cfg')}catch(e){}location.reload()};
   window.__tv2vLogin=function(){
     var u=document.getElementById('wu').value.replace(/^\s+|\s+$/g,''),pw=document.getElementById('wp').value.replace(/^\s+|\s+$/g,'');
@@ -79,6 +82,7 @@ input{max-width:100%;min-width:0}input[type=file]{width:100%}
       '<label class="msg">Login<input id="wu" placeholder="Usu\u00e1rio" autocapitalize="off" value="'+esc(user)+'"></label>'+
       '<label class="msg">Senha<input id="wp" type="password" placeholder="Senha" value="'+esc(pass)+'"></label>'+
       '<button class="on" type="button" onclick="__tv2vLogin()">Entrar</button>'+
+      '<button class="qrbtn" type="button" onclick="__tv2vQr()">Ativar por QR Code</button>'+
       '<button type="button" onclick="__tv2vRetry()">Tentar de novo</button>'+
       '<button type="button" onclick="__tv2vClear()">Limpar conta salva</button>'+
       '<p class="msg" id="wmsg"></p></form>';
@@ -270,11 +274,11 @@ async function load(c,fileText,quiet){
 function setup(error,entered){stopHero();stopQr();
   goBack=data.live.length||data.movie.length||data.series.length?home:null;
   const c=entered||(cfg&&cfg.mode==='xtream'?cfg:{});
-  app.innerHTML=`<form><h1>TV<b>2V</b></h1><p class="msg">Entre com seu login e senha.</p>
+  app.innerHTML=`<form class="login"><h1>TV<b>2V</b></h1><p class="msg">Entre com seu login e senha, ou ative pelo QR Code.</p>
   <label class="msg">Login<input name="user" placeholder="Usuário" autocapitalize="off" autocomplete="username" value="${esc(c.user||'')}"></label>
   <label class="msg">Senha<input name="pass" type="password" placeholder="Senha" autocomplete="current-password" value="${esc(c.pass||'')}"></label>
   <button class="on">Entrar</button>
-  <button type="button" id="qr">Ativar por QR Code</button>
+  <button type="button" id="qr" class="qrbtn">Ativar por QR Code</button>
   <button type="button" id="m3u">Entrar com link M3U</button>
   ${goBack?'<button type="button" id="cancel">Voltar</button>':''}<p class="msg">${esc(error||'')}</p></form>`;
   if(goBack)$('#cancel').onclick=home;
@@ -419,11 +423,11 @@ function open(item){
   const h=hist[item.key];play(item,item,h?h.t:0);
 }
 function header(){
-  return `<div class="bar"><h1>TV<b>2V</b></h1><button data-go="home">Início</button><button data-go="recent">Visto por último</button><button data-go="search">Buscar</button><button data-go="refresh">Atualização</button><button data-go="setup">Ajustes</button></div>`;
+  return `<div class="bar"><h1>TV<b>2V</b></h1><button data-go="home">Início</button><button data-go="recent">Visto por último</button><button data-go="search">Buscar</button><button data-go="refresh">Atualização</button><button data-go="qr">QR Code</button><button data-go="setup">Ajustes</button></div>`;
 }
 function wire(){app.querySelectorAll('[data-go]').forEach(b=>b.onclick=async()=>{
   const g=b.dataset.go;
-  if(g==='home')home();else if(g==='recent')recent();else if(g==='search')search();else if(g==='setup')setup();
+  if(g==='home')home();else if(g==='recent')recent();else if(g==='search')search();else if(g==='setup')setup();else if(g==='qr')setupQr();
   else if(cfg.mode==='file')setupM3u('Escolha o arquivo de novo para atualizar.');
   else try{await load(cfg);home()}catch(e){home();alert('Não consegui atualizar: '+e.message)}
 })}
@@ -648,6 +652,8 @@ addEventListener('error',()=>{if(!app.innerHTML||$('#bootmsg'))bootFallback()});
 (async()=>{
   try{
     applyProgress();
+    var openQr=false;try{openQr=localStorage.getItem('tv2v_open_qr')==='1';if(openQr)localStorage.removeItem('tv2v_open_qr')}catch(e){}
+    if(openQr){window.__tv2vBooted=true;setupQr();return}
     if(!cfg){window.__tv2vBooted=true;setup();return}
     let cached=null;
     try{cached=await db('readonly')}catch(e){}
