@@ -26,6 +26,7 @@ button{cursor:pointer}
 .star{position:absolute;top:4px;right:4px;padding:2px 8px;background:#000a}
 .prog{position:absolute;left:0;bottom:0;height:5px;background:#22c55e}
 form{max-width:440px;margin:auto;display:flex;flex-direction:column;gap:10px}
+form label{display:flex;flex-direction:column;gap:6px}form label input{width:100%}
 .msg{color:#9fb0a7;margin:8px 0}
 input{max-width:100%;min-width:0}input[type=file]{width:100%}
 #player{position:fixed;inset:0;background:#000;display:none;z-index:9}
@@ -112,10 +113,41 @@ async function load(c,fileText){
 /* ---------- telas ---------- */
 function setup(error){
   goBack=data.live.length||data.movie.length||data.series.length?home:null;
+  const c=cfg&&cfg.mode==='xtream'?cfg:{};
+  app.innerHTML=`<form><h1>TV<b>2V</b></h1><p class="msg">Entre com os dados do seu IPTV.</p>
+  <label class="msg">Servidor<input name="server" placeholder="http://servidor:porta" autocapitalize="off" autocomplete="off" value="${esc(c.server||'')}"></label>
+  <label class="msg">Login<input name="user" placeholder="Usuário" autocapitalize="off" autocomplete="username" value="${esc(c.user||'')}"></label>
+  <label class="msg">Senha<input name="pass" type="password" placeholder="Senha" autocomplete="current-password" value="${esc(c.pass||'')}"></label>
+  <button class="on">Entrar</button>
+  <button type="button" id="m3u">Entrar com link M3U</button>
+  ${goBack?'<button type="button" id="cancel">Voltar</button>':''}<p class="msg">${esc(error||'')}</p></form>`;
+  if(goBack)$('#cancel').onclick=home;
+  $('#m3u').onclick=()=>setupM3u();
+  const f=$('form').elements;
+  (f.server.value?(f.user.value?(f.pass.value?$('form .on'):f.pass):f.user):f.server).focus();
+  $('form').onsubmit=async e=>{e.preventDefault();
+    let server=f.server.value.trim().replace(/\/+$/,''), user=f.user.value.trim(), pass=f.pass.value;
+    if(!server||!user||!pass)return setup('Preencha servidor, login e senha.');
+    if(!/^https?:\/\//i.test(server))server='http://'+server;
+    const btn=$('form .on');btn.disabled=true;btn.textContent='Entrando…';
+    try{
+      let info;
+      try{info=await(await get(`${server}/player_api.php?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}`)).json()}
+      catch(err){throw Error('Não consegui falar com o servidor. Confira o endereço e sua internet.')}
+      if(!info||!info.user_info||String(info.user_info.auth)!=='1')throw Error('Login ou senha inválidos. Confira os dados e tente de novo.');
+      await load({mode:'xtream',server,user,pass});home();
+    }catch(err){setup(err.message)}};
+}
+function setupM3u(error){
+  goBack=data.live.length||data.movie.length||data.series.length?home:null;
   app.innerHTML=`<form><h1>TV<b>2V</b></h1><p class="msg">Cole o link M3U da sua lista.</p>
   <input name="url" placeholder="Link M3U" autocapitalize="off"><label class="msg">Ou escolha o arquivo M3U <input name="file" type="file"></label>
-  <button class="on">Entrar</button>${goBack?'<button type="button" id="cancel">Voltar</button>':''}<p class="msg">${esc(error||'')}</p></form>`;
+  <button class="on">Entrar</button>
+  <button type="button" id="login">Entrar com servidor, login e senha</button>
+  ${goBack?'<button type="button" id="cancel">Voltar</button>':''}<p class="msg">${esc(error||'')}</p></form>`;
   if(goBack)$('#cancel').onclick=home;
+  $('#login').onclick=()=>setup();
+  $('form').elements.url.focus();
   $('form').onsubmit=async e=>{e.preventDefault();const f=e.target.elements;
     let c, file=f.file.files[0], url=f.url.value.trim();
     if(url){c={mode:'m3u',url};
@@ -123,7 +155,7 @@ function setup(error){
     else if(file)c={mode:'file'};
     else return;
     try{await load(c,c.mode==='file'?await file.text():undefined);home()}
-    catch(err){setup('Não consegui carregar: '+err.message+'. Confira os dados. O navegador também pode ter bloqueado o servidor.')}};
+    catch(err){setupM3u('Não consegui carregar: '+err.message+'. Confira os dados. O navegador também pode ter bloqueado o servidor.')}};
 }
 const allItems=()=>[...data.live,...data.movie,...data.series];
 function card(item,pct){
@@ -144,7 +176,7 @@ function header(){
 function wire(){app.querySelectorAll('[data-go]').forEach(b=>b.onclick=async()=>{
   const g=b.dataset.go;
   if(g==='home')home();else if(g==='search')search();else if(g==='setup')setup();
-  else if(cfg.mode==='file')setup('Escolha o arquivo de novo para atualizar.');
+  else if(cfg.mode==='file')setupM3u('Escolha o arquivo de novo para atualizar.');
   else try{await load(cfg);home()}catch(e){home();alert('Não consegui atualizar: '+e.message)}
 })}
 function home(){
