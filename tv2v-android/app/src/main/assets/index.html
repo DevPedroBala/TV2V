@@ -17,8 +17,8 @@ button{cursor:pointer}
 .big{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.big button{padding:32px 6px;font-weight:600}
 .row{display:flex;gap:12px;overflow-x:auto;padding:4px 2px 12px;scrollbar-width:none}.row::-webkit-scrollbar{display:none}.row .card{flex:0 0 150px}
 .hero{position:relative;border-radius:18px;overflow:hidden;min-height:300px;display:flex;align-items:flex-end;background:#10301f;margin-bottom:16px}
-.hero img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.55;transition:opacity .6s}.hero.fading img.bg{opacity:0}.hero .info{transition:opacity .3s}.hero.fading .info{opacity:0}.dots{position:absolute;right:18px;bottom:16px;display:flex;gap:7px;z-index:2}.dot{width:9px;height:9px;border-radius:50%;background:#fff6;cursor:pointer}.dot.on{background:#22c55e;width:24px;border-radius:5px}
-.hero .shade{position:absolute;inset:0;background:linear-gradient(90deg,#000d,#0003 60%,transparent),linear-gradient(0deg,#000c,transparent 55%)}
+.hero img.bg{position:absolute;top:0;left:0;right:0;bottom:0;inset:0;width:100%;height:100%;object-fit:cover;opacity:.55;transition:opacity .6s}.hero.fading img.bg{opacity:0}.hero .info{transition:opacity .3s}.hero.fading .info{opacity:0}.dots{position:absolute;right:18px;bottom:16px;display:flex;gap:7px;z-index:2}.dot{width:9px;height:9px;border-radius:50%;background:#fff6;cursor:pointer}.dot.on{background:#22c55e;width:24px;border-radius:5px}
+.hero .shade{position:absolute;top:0;left:0;right:0;bottom:0;inset:0;background:linear-gradient(90deg,#000d,#0003 60%,transparent),linear-gradient(0deg,#000c,transparent 55%)}
 .hero .info{position:relative;padding:26px;max-width:640px}.hero .tag{color:#22c55e;font-weight:700;text-transform:uppercase;font-size:13px;letter-spacing:1px}
 .hero h2{font-size:38px;margin:6px 0;line-height:1.1}.hero .cat{color:#cfe3d6;margin-bottom:16px}
 .hero .play{background:#22c55e;color:#04130a;font-weight:700;font-size:18px;padding:12px 30px;border-radius:12px}
@@ -29,8 +29,8 @@ button{cursor:pointer}
 .cats{width:200px;flex:none;display:flex;flex-direction:column;gap:6px;max-height:80vh;overflow:auto}.cats button{text-align:left}
 .grid{flex:1;display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px;align-content:start}
 .card{position:relative;border:2px solid transparent;border-radius:12px;cursor:pointer;background:#171c1a;overflow:hidden}
-.pic{aspect-ratio:2/3;background:#10301f;display:flex;align-items:center;justify-content:center;text-align:center;position:relative;overflow:hidden;padding:8px;font-size:13px}
-.pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#171c1a}
+.pic{height:225px;aspect-ratio:2/3;background:#10301f;display:flex;align-items:center;justify-content:center;text-align:center;position:relative;overflow:hidden;padding:8px;font-size:13px}
+.pic img{position:absolute;top:0;left:0;right:0;bottom:0;inset:0;width:100%;height:100%;object-fit:cover;background:#171c1a}
 .nm{padding:6px 8px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .star{position:absolute;top:4px;right:4px;padding:2px 8px;background:#000a}
 .prog{position:absolute;left:0;bottom:0;height:5px;background:#22c55e}
@@ -38,7 +38,7 @@ form{max-width:440px;margin:auto;display:flex;flex-direction:column;gap:10px}
 form label{display:flex;flex-direction:column;gap:6px}form label input{width:100%}
 .msg{color:#9fb0a7;margin:8px 0}
 input{max-width:100%;min-width:0}input[type=file]{width:100%}
-#player{position:fixed;inset:0;background:#000;display:none;z-index:9}
+#player{position:fixed;top:0;left:0;right:0;bottom:0;inset:0;background:#000;display:none;z-index:9}
 #player video{width:100%;height:100%}
 #ctl{position:absolute;left:0;right:0;bottom:0;padding:16px;background:#000c;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center}
 #ctl .t{width:100%;text-align:center}#seek{width:100%;accent-color:#22c55e;padding:0}
@@ -58,11 +58,39 @@ input{max-width:100%;min-width:0}input[type=file]{width:100%}
   </div>
 </div>
 <script>
+/* Vigia em JavaScript antigo (TV Box): roda mesmo se o script principal falhar. */
+(function(){
+  function esc(x){return String(x==null?'':x).replace(/[&<>"']/g,function(c){return '&#'+c.charCodeAt(0)+';'})}
+  window.__tv2vRetry=function(){location.reload()};
+  window.__tv2vClear=function(){try{localStorage.removeItem('tv2v_cfg')}catch(e){}location.reload()};
+  window.__tv2vLogin=function(){
+    var u=document.getElementById('wu').value.replace(/^\s+|\s+$/g,''),pw=document.getElementById('wp').value;
+    if(!u||!pw){document.getElementById('wmsg').textContent='Preencha login e senha.';return}
+    try{localStorage.setItem('tv2v_cfg',JSON.stringify({mode:'xtream',server:'http://godbye.top',user:u,pass:pw}))}catch(e){}
+    location.reload();
+  };
+  setTimeout(function(){
+    if(window.__tv2vBooted||!document.getElementById('bootmsg'))return;
+    var cfg=null;try{cfg=JSON.parse(localStorage.getItem('tv2v_cfg'))}catch(e){}
+    var user=cfg&&cfg.user?cfg.user:'',pass=cfg&&cfg.pass?cfg.pass:'';
+    document.getElementById('app').innerHTML='<form><h1>TV<b>2V</b></h1>'+
+      '<p class="msg">O aplicativo demorou para abrir neste aparelho. Entre com seu login e senha.</p>'+
+      '<label class="msg">Login<input id="wu" placeholder="Usu\u00e1rio" autocapitalize="off" value="'+esc(user)+'"></label>'+
+      '<label class="msg">Senha<input id="wp" type="password" placeholder="Senha" value="'+esc(pass)+'"></label>'+
+      '<button class="on" type="button" onclick="__tv2vLogin()">Entrar</button>'+
+      '<button type="button" onclick="__tv2vRetry()">Tentar de novo</button>'+
+      '<button type="button" onclick="__tv2vClear()">Limpar conta salva</button>'+
+      '<p class="msg" id="wmsg"></p></form>';
+    var f=document.getElementById(user?'wp':'wu');if(f)f.focus();
+  },8000);
+})();
+</script>
+<script>
 const $=s=>document.querySelector(s), app=$('#app'), v=$('#v');
 const NAMES={live:'TV ao vivo',movie:'Filmes',series:'Séries'};
-const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
-const save=(k,x)=>{try{localStorage.setItem(k,JSON.stringify(x))}catch{}};
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const read=(k,d)=>{try{var r=JSON.parse(localStorage.getItem(k));return r==null?d:r}catch{return d}};
+const save=(k,x)=>{try{localStorage.setItem(k,JSON.stringify(x))}catch(e){}};
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const SERVER='http://godbye.top';
 const asObj=x=>x&&typeof x==='object'&&!Array.isArray(x)?x:{};
@@ -80,16 +108,32 @@ try{
 }catch(e){console.warn('migracao',e)}
 
 /* ---------- armazenamento da lista no aparelho ---------- */
-function db(mode,val){return new Promise((ok,no)=>{const o=indexedDB.open('tv2v',1);
-  o.onupgradeneeded=()=>o.result.createObjectStore('s');o.onerror=()=>no(o.error);
-  o.onsuccess=()=>{const s=o.result.transaction('s',mode).objectStore('s');
-    const r=mode==='readonly'?s.get('data'):s.put(val,'data');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}})}
+function db(mode,val){return new Promise((ok,no)=>{
+  if(!window.indexedDB)return no(Error('sem indexedDB'));
+  let done=false;const fin=(f,x)=>{if(!done){done=true;f(x)}};
+  setTimeout(()=>fin(no,Error('banco local demorou')),mode==='readonly'?3000:15000);
+  let o;try{o=indexedDB.open('tv2v',1)}catch(e){return fin(no,e)}
+  o.onupgradeneeded=()=>o.result.createObjectStore('s');o.onerror=()=>fin(no,o.error);o.onblocked=()=>fin(no,Error('banco local bloqueado'));
+  o.onsuccess=()=>{try{const s=o.result.transaction('s',mode).objectStore('s');
+    const r=mode==='readonly'?s.get('data'):s.put(val,'data');r.onsuccess=()=>fin(ok,r.result);r.onerror=()=>fin(no,r.error)}catch(e){fin(no,e)}}})}
 
 /* ---------- carregar lista ---------- */
-async function get(url,ms=45000){
+function xhrGet(url,ms){return new Promise((ok,no)=>{
+  const x=new XMLHttpRequest();x.open('GET',url,true);try{x.timeout=ms}catch(e){}
+  x.onload=()=>{const r={ok:x.status>=200&&x.status<300,status:x.status,
+    text:()=>Promise.resolve(x.responseText),
+    json:()=>Promise.resolve(JSON.parse(x.responseText))};ok(r)};
+  x.onerror=()=>no(Error('sem conexao'));x.ontimeout=()=>no(Error('O servidor demorou demais para responder'));
+  x.send()})}
+async function get(url,ms){
+  ms=ms||45000;
+  const full=window.Android?'/get?u='+encodeURIComponent(url):url;
+  if(!window.fetch){const r=await xhrGet(full,ms);if(!r.ok)throw Error('O servidor respondeu '+r.status);return r}
   const ctl=window.AbortController?new AbortController():null;
   const timer=ctl?setTimeout(()=>ctl.abort(),ms):null;
-  try{const r=await fetch(window.Android?'/get?u='+encodeURIComponent(url):url,ctl?{signal:ctl.signal}:undefined);
+  try{
+    const req=fetch(full,ctl?{signal:ctl.signal}:undefined);
+    const r=ctl?await req:await Promise.race([req,new Promise((ok,no)=>setTimeout(()=>no(Error('O servidor demorou demais para responder')),ms))]);
     if(!r.ok)throw Error('O servidor respondeu '+r.status);return r}
   catch(e){if(e&&e.name==='AbortError')throw Error('O servidor demorou demais para responder');throw e}
   finally{if(timer)clearTimeout(timer)}}
@@ -99,10 +143,10 @@ async function loadXtream(c){
   const out={live:[],movie:[],series:[]};
   for(const [type,cat,list] of [['live','get_live_categories','get_live_streams'],['movie','get_vod_categories','get_vod_streams'],['series','get_series_categories','get_series']]){
     const catList=await api(cat);if(!Array.isArray(catList))throw Error('Login ou senha inválidos, ou o servidor não respondeu direito');
-    const cats=Object.fromEntries(catList.map(x=>[x.category_id,x.category_name]));
+    const cats={};catList.forEach(x=>{cats[x.category_id]=x.category_name});
     const items=await api(list);if(!Array.isArray(items))throw Error('O servidor não devolveu a lista');
     for(const s of items){
-      const id=s.stream_id??s.series_id, path=`${encodeURIComponent(c.user)}/${encodeURIComponent(c.pass)}/${id}`;
+      const id=s.stream_id!=null?s.stream_id:s.series_id, path=`${encodeURIComponent(c.user)}/${encodeURIComponent(c.pass)}/${id}`;
       out[type].push({type,key:type+id,name:s.name,img:s.stream_icon||s.cover||'',cat:cats[s.category_id]||'Outros',added:+s.added||+s.last_modified||0,
         sid:type==='series'?id:null,
         url:type==='live'?`${base}/live/${path}.m3u8`:type==='movie'?`${base}/movie/${path}.${s.container_extension||'mp4'}`:''});
@@ -135,9 +179,9 @@ async function load(c,fileText,quiet){
   if(!quiet)app.innerHTML='<h1>TV<b>2V</b></h1><p class="msg">Carregando sua lista… listas grandes demoram um pouco.</p>';
   let d;
   if(c.mode==='xtream'){c.server=SERVER;try{d=await loadXtream(c)}catch(e){if(!c.url)throw e;c={mode:'m3u',url:c.url}}}
-  if(!d) d=parseM3U(fileText??await(await get(c.url)).text());
+  if(!d) d=parseM3U(fileText!=null?fileText:await(await get(c.url)).text());
   if(!d.live.length&&!d.movie.length&&!d.series.length)throw Error('Nenhum item encontrado na lista');
-  data=d;cfg=c;save('tv2v_cfg',c);try{await db('readwrite',d)}catch{}
+  data=d;cfg=c;save('tv2v_cfg',c);try{await db('readwrite',d)}catch(e){}
 }
 
 /* ---------- telas ---------- */
@@ -181,9 +225,10 @@ function setupM3u(error){stopHero();
     if(url)c={mode:'m3u',url};
     else if(file)c={mode:'file'};
     else return;
-    try{await load(c,c.mode==='file'?await file.text():undefined);home()}
+    try{await load(c,c.mode==='file'?await readFile(file):undefined);home()}
     catch(err){setupM3u('Não consegui carregar: '+err.message+'. Confira os dados. O navegador também pode ter bloqueado o servidor.')}};
 }
+function readFile(f){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(r.error);r.readAsText(f)})}
 const allItems=()=>[...data.live,...data.movie,...data.series];
 const finished=(t,d)=>d>0&&(t/d>=.95||d-t<=90);
 function pruneHist(){let changed=false;for(const [k,h] of Object.entries(hist))if(!h||typeof h!=='object'||!h.card||!h.media||finished(h.t,h.d)){delete hist[k];changed=true}if(changed)save('tv2v_hist',hist)}
@@ -280,10 +325,11 @@ function home(){
     $('#rows').append(head,r)};
   row('Favoritos',Object.values(favs).filter(i=>i&&typeof i==='object'&&i.name).slice(0,20).map(i=>[i,0]));
   for(const t of ['movie','series','live']){
-    const list=[...withImg(data[t]),...data[t].filter(i=>!i.img)].slice(0,20);
+    const list=[];for(const i of data[t]){if(i&&i.img){list.push(i);if(list.length>=20)break}}
+    if(list.length<20)for(const i of data[t]){if(i&&!i.img){list.push(i);if(list.length>=20)break}}
     row(NAMES[t],list.map(i=>[i,0]),t);
   }
-  app.querySelector('[data-t]')?.focus();
+  const fb=app.querySelector('[data-t]');if(fb)fb.focus();
 }
 function recent(){
   stopHero();goBack=home;pruneHist();
@@ -294,12 +340,12 @@ function recent(){
   if(!entries.length)grid.innerHTML='<p class="msg">Voc\u00ea ainda n\u00e3o assistiu nada.</p>';
   entries.forEach(([k,h])=>grid.append(card(h.card,h.d?h.t/h.d*100:0,
     {removeKey:k,onRemove:recent,onOpen:()=>play(h.media,h.card,h.t)})));
-  (grid.querySelector('.card')||app.querySelector('[data-go="home"]'))?.focus();
+  const rf=grid.querySelector('.card')||app.querySelector('[data-go="home"]');if(rf)rf.focus();
 }
 function fill(grid,list){
   grid.innerHTML='';let n=0;
   const more=()=>{const chunk=list.slice(n,n+=120);chunk.forEach(i=>grid.append(card(i)));
-    if(n<list.length){const b=document.createElement('button');b.textContent='Ver mais';b.onclick=()=>{const last=b.previousElementSibling;b.remove();more();last?.nextElementSibling?.focus()};grid.append(b)}};
+    if(n<list.length){const b=document.createElement('button');b.textContent='Ver mais';b.onclick=()=>{const last=b.previousElementSibling;b.remove();more();if(last&&last.nextElementSibling)last.nextElementSibling.focus()};grid.append(b)}};
   if(list.length)more();else grid.innerHTML='<p class="msg">Nada por aqui.</p>';
 }
 function browse(type){stopHero();
@@ -325,7 +371,7 @@ async function showSeries(s){stopHero();
   try{if(!eps){
     const b=SERVER,u=encodeURIComponent(cfg.user),p=encodeURIComponent(cfg.pass);
     const info=await(await get(`${b}/player_api.php?username=${u}&password=${p}&action=get_series_info&series_id=${s.sid}`)).json();
-    eps=Object.values(info.episodes||{}).flat().map(e=>({name:`${s.name} T${e.season} E${e.episode_num}`,season:+e.season,num:+e.episode_num,url:`${b}/series/${u}/${p}/${e.id}.${e.container_extension||'mp4'}`}));
+    eps=[].concat.apply([],Object.values(info.episodes||{})).map(e=>({name:`${s.name} T${e.season} E${e.episode_num}`,season:+e.season,num:+e.episode_num,url:`${b}/series/${u}/${p}/${e.id}.${e.container_extension||'mp4'}`}));
   }}catch(e){app.innerHTML=header()+`<p class="msg">Não consegui carregar os episódios: ${esc(e.message)}</p>`;wire();return}
   app.innerHTML=header()+`<h2>${esc(s.name)}</h2><button id="sf">${favs[s.key]?'★':'☆'} Favorito</button><div id="eps"></div>`;wire();
   $('#sf').onclick=e=>{toggleFav(s);e.target.textContent=(favs[s.key]?'★':'☆')+' Favorito'};
@@ -343,7 +389,7 @@ async function showSeries(s){stopHero();
 let cur=null, hls=null, ts=null, lastSave=0, hideT;
 function play(media,cardItem,start){stopHero();
   if(window.Android){const id=media.key||media.url, live=media.type==='live';
-    hist[cardItem.key]={media,card:cardItem,t:start||0,d:hist[cardItem.key]?.media.url===media.url?hist[cardItem.key].d:0,ts:Date.now()};
+    hist[cardItem.key]={media,card:cardItem,t:start||0,d:hist[cardItem.key]&&hist[cardItem.key].media&&hist[cardItem.key].media.url===media.url?hist[cardItem.key].d:0,ts:Date.now()};
     save('tv2v_hist',hist);Android.play(media.url,media.name,id,start||0,live);return}
   stopEngines();cur={media,card:cardItem};
   $('#player').style.display='block';$('#title').textContent=media.name;
@@ -354,7 +400,7 @@ function play(media,cardItem,start){stopHero();
   else if((/\.ts(\?|$)/i.test(url)||(media.type==='live'&&!/\.\w{2,4}(\?|$)/.test(url)))&&window.mpegts&&mpegts.isSupported()){ts=mpegts.createPlayer({type:'mpegts',isLive:true,url});ts.attachMediaElement(v);ts.load()}
   else v.src=url;
   v.onloadedmetadata=()=>{if(start&&media.type!=='live')v.currentTime=start};
-  v.play()?.catch(()=>{});
+  const pp=v.play();if(pp&&pp.catch)pp.catch(()=>{});
   if(media.type==='live')remember(true);
   showCtl();$('#pp').focus();
 }
@@ -374,7 +420,7 @@ function showCtl(){$('#player').classList.remove('hide');clearTimeout(hideT);hid
 const skip=s=>{if(isFinite(v.duration)||cur.media.type==='live')v.currentTime=Math.max(0,v.currentTime+s)};
 const acts={back:()=>skip(-30),fwd:()=>skip(30),pause:()=>v.paused?v.play():v.pause(),close:closePlayer,
   fav:()=>{toggleFav(cur.card);$('#pfav').textContent=(favs[cur.card.key]?'★':'☆')+' Favorito'},
-  full:()=>{if(document.fullscreenElement)document.exitFullscreen();else if($('#player').requestFullscreen)$('#player').requestFullscreen();else v.webkitEnterFullscreen?.()}};
+  full:()=>{if(document.fullscreenElement)document.exitFullscreen();else if($('#player').requestFullscreen)$('#player').requestFullscreen();else if(v.webkitEnterFullscreen)v.webkitEnterFullscreen()}};
 $('#ctl').onclick=e=>{const a=e.target.dataset.a;if(a){acts[a]();if(cur)showCtl()}};
 v.onclick=showCtl;
 v.onplay=v.onpause=()=>{$('#pp').textContent=v.paused?'Continuar':'Pausar';if(cur){remember(true);showCtl()}};
@@ -389,24 +435,24 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)remember(tr
 /* ---------- controle remoto / teclado ---------- */
 addEventListener('keydown',e=>{
   const playing=!!cur, k=e.key, typing=/INPUT/.test(e.target.tagName)&&e.target.type!=='range';
-  if(k==='Escape'||k==='GoBack'||(k==='Backspace'&&!typing)||[461,10009].includes(e.keyCode)){e.preventDefault();if(playing)closePlayer();else goBack?.();return}
+  if(k==='Escape'||k==='GoBack'||(k==='Backspace'&&!typing)||[461,10009].includes(e.keyCode)){e.preventDefault();if(playing)closePlayer();else if(goBack)goBack();return}
   if(k==='MediaPlayPause'&&playing){acts.pause();return}
   if(playing){
     const hidden=$('#player').classList.contains('hide');showCtl();
     if(hidden){e.preventDefault();if(k==='ArrowLeft')skip(-30);else if(k==='ArrowRight')skip(30);else if(k==='Enter')acts.pause();else $('#pp').focus();return}
   }
   if(k==='Enter'&&e.target.classList.contains('card')){e.preventDefault();e.target.click();return}
-  if(!k.startsWith('Arrow')||(typing&&(k==='ArrowLeft'||k==='ArrowRight')))return;
+  if(k.indexOf('Arrow')!==0||(typing&&(k==='ArrowLeft'||k==='ArrowRight')))return;
   e.preventDefault();
   const scope=playing?$('#player'):app, els=[...scope.querySelectorAll('button:not(.star),input,.card')].filter(x=>x.offsetParent);
-  const a=document.activeElement;if(!els.includes(a)){els[0]?.focus();return}
+  const a=document.activeElement;if(els.indexOf(a)<0){if(els[0])els[0].focus();return}
   const r=a.getBoundingClientRect(), dir={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[k];
   let best=null,score=Infinity;
   for(const el of els){if(el===a)continue;const b=el.getBoundingClientRect();
     const dx=b.left+b.width/2-(r.left+r.width/2), dy=b.top+b.height/2-(r.top+r.height/2);
     const main=dx*dir[0]+dy*dir[1];if(main<=5)continue;
     const s=main+Math.abs(dx*dir[1]+dy*dir[0])*3;if(s<score){score=s;best=el}}
-  best?.focus();best?.scrollIntoView({block:'nearest',inline:'nearest'});
+  if(best){best.focus();try{best.scrollIntoView({block:'nearest',inline:'nearest'})}catch(e){best.scrollIntoView()}}
 });
 
 function applyProgress(){
@@ -424,30 +470,30 @@ function bootFallback(msg){
   <button id="clear2" type="button">Limpar conta salva</button></form>`;
   $('#retry').onclick=()=>location.reload();
   $('#login2').onclick=()=>setup();
-  $('#clear2').onclick=()=>{try{localStorage.removeItem('tv2v_cfg')}catch{}cfg=null;setup()};
+  $('#clear2').onclick=()=>{try{localStorage.removeItem('tv2v_cfg')}catch(e){}cfg=null;setup()};
   $('#retry').focus();
 }
 addEventListener('error',()=>{if(!app.innerHTML||$('#bootmsg'))bootFallback()});
 (async()=>{
   try{
     applyProgress();
+    if(!cfg){window.__tv2vBooted=true;setup();return}
     let cached=null;
-    try{cached=await db('readonly')}catch{}
-    if(cached&&cfg&&cached.live&&cached.movie&&cached.series){
-      data=cached;
-      if(serverChanged){for(const t of ['live','movie','series'])for(const i of data[t])if(i&&typeof i==='object')i.url=fixUrl(i.url);
-        try{await db('readwrite',data)}catch{}}
-      home();
-      if(serverChanged&&cfg.mode==='xtream'&&cfg.user&&cfg.pass)
-        load(cfg,undefined,true).then(()=>{if($('#rows'))home()}).catch(()=>{});
+    try{cached=await db('readonly')}catch(e){}
+    if(cached&&cached.live&&cached.movie&&cached.series&&(cached.live.length||cached.movie.length||cached.series.length)){
+      data={live:Array.isArray(cached.live)?cached.live:[],movie:Array.isArray(cached.movie)?cached.movie:[],series:Array.isArray(cached.series)?cached.series:[]};
+      if(serverChanged)for(const t of ['live','movie','series'])for(const i of data[t])if(i&&typeof i==='object')i.url=fixUrl(i.url);
+      window.__tv2vBooted=true;home();
+      if(serverChanged){db('readwrite',data).catch(()=>{});
+        if(cfg.mode==='xtream'&&cfg.user&&cfg.pass)
+          load(cfg,undefined,true).then(()=>{if($('#rows'))home()}).catch(()=>{})}
       return;
     }
-    if(cfg&&cfg.mode==='xtream'&&cfg.user&&cfg.pass){
-      try{await load(cfg);return home()}
-      catch(e){return setup('Não consegui carregar sua lista. Confira seu login e senha e tente de novo.')}
-    }
-    setup();
-  }catch(e){bootFallback()}
+    window.__tv2vBooted=true;
+    if(cfg.mode==='xtream'&&cfg.user&&cfg.pass)
+      setup('Sua lista salva não abriu neste aparelho. Aperte Entrar para carregar de novo.');
+    else setup();
+  }catch(e){window.__tv2vBooted=true;bootFallback()}
 })();
 </script>
 </body>
