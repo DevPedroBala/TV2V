@@ -1,12 +1,19 @@
 name: Gerar APK
 on:
   workflow_dispatch:
+  pull_request:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
 jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: unzip -q *.zip
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -14,8 +21,51 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - run: gradle -p tv2v-android assembleDebug
+      - name: Definir versão
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION_NAME="${GITHUB_REF_NAME#v}"
+          else
+            VERSION_NAME="1.1"
+          fi
+          VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
+          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          echo "Versão $VERSION_NAME (código $VERSION_CODE)"
+      - name: Gerar APK
+        shell: bash
+        env:
+          TV2V_KEYSTORE_BASE64: ${{ secrets.TV2V_KEYSTORE_BASE64 }}
+          TV2V_KEYSTORE_PASSWORD: ${{ secrets.TV2V_KEYSTORE_PASSWORD }}
+          TV2V_KEY_ALIAS: ${{ secrets.TV2V_KEY_ALIAS }}
+          TV2V_KEY_PASSWORD: ${{ secrets.TV2V_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${TV2V_KEYSTORE_BASE64:-}" && -n "${TV2V_KEYSTORE_PASSWORD:-}" && -n "${TV2V_KEY_ALIAS:-}" && -n "${TV2V_KEY_PASSWORD:-}" ]]; then
+            echo "$TV2V_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/tv2v.keystore"
+            export TV2V_KEYSTORE_PATH="$RUNNER_TEMP/tv2v.keystore"
+            TASK="assembleRelease"
+            APK="tv2v-android/app/build/outputs/apk/release/app-release.apk"
+          else
+            echo "Sem secret de assinatura: gerando APK debug."
+            TASK="assembleDebug"
+            APK="tv2v-android/app/build/outputs/apk/debug/app-debug.apk"
+          fi
+          gradle -p tv2v-android "$TASK" \
+            -Ptv2vVersionCode="$VERSION_CODE" \
+            -Ptv2vVersionName="$VERSION_NAME"
+          cp "$APK" TV2V.apk
       - uses: actions/upload-artifact@v4
         with:
           name: TV2V-apk
-          path: tv2v-android/app/build/outputs/apk/debug/app-debug.apk
+          path: TV2V.apk
+      - name: Publicar release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" TV2V.apk \
+            --title "TV2V $GITHUB_REF_NAME" \
+            --notes "Nova versão do TV2V. Quem já tem o aplicativo com atualização automática recebe o aviso ao abrir o app."
