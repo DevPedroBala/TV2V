@@ -64,7 +64,7 @@ input{max-width:100%;min-width:0}input[type=file]{width:100%}
   window.__tv2vRetry=function(){location.reload()};
   window.__tv2vClear=function(){try{localStorage.removeItem('tv2v_cfg')}catch(e){}location.reload()};
   window.__tv2vLogin=function(){
-    var u=document.getElementById('wu').value.replace(/^\s+|\s+$/g,''),pw=document.getElementById('wp').value;
+    var u=document.getElementById('wu').value.replace(/^\s+|\s+$/g,''),pw=document.getElementById('wp').value.replace(/^\s+|\s+$/g,'');
     if(!u||!pw){document.getElementById('wmsg').textContent='Preencha login e senha.';return}
     try{localStorage.setItem('tv2v_cfg',JSON.stringify({mode:'xtream',server:'http://godbye.top',user:u,pass:pw}))}catch(e){}
     location.reload();
@@ -118,25 +118,69 @@ function db(mode,val){return new Promise((ok,no)=>{
     const r=mode==='readonly'?s.get('data'):s.put(val,'data');r.onsuccess=()=>fin(ok,r.result);r.onerror=()=>fin(no,r.error)}catch(e){fin(no,e)}}})}
 
 /* ---------- carregar lista ---------- */
+/* --- ponte nativa (TV Box): o Android busca fora do navegador, sem CORS/mixed-content --- */
+var __httpCbs={},__httpSeq=0;
+window.__tv2vHttp=function(id,payload){
+  var cb=__httpCbs[id];if(!cb)return;delete __httpCbs[id];
+  var r;try{r=JSON.parse(payload)}catch(e){cb.no(Error('resposta inválida'));return}
+  if(r&&r.error){var err=Error(r.message||'sem conexão');err.code=r.error;cb.no(err);return}
+  cb.ok(r);
+};
+function bridgeGet(url,ms){
+  return new Promise(function(ok,no){
+    var id='h'+(++__httpSeq),done=false;
+    var timer=setTimeout(function(){if(!done){done=true;delete __httpCbs[id];var e=Error('O servidor demorou demais para responder');e.code='timeout';no(e)}},ms);
+    __httpCbs[id]={ok:function(r){if(!done){done=true;clearTimeout(timer);ok(r)}},
+                   no:function(e){if(!done){done=true;clearTimeout(timer);no(e)}}};
+    try{window.Android.httpGet(url,id)}catch(e){if(!done){done=true;clearTimeout(timer);delete __httpCbs[id];no(e)}}
+  });
+}
+function respOf(status,body){
+  return {ok:status>=200&&status<300,status:status,
+    text:function(){return Promise.resolve(body)},
+    json:function(){return new Promise(function(ok,no){try{ok(JSON.parse(body))}catch(e){var err=Error('O servidor respondeu algo que o aplicativo não entendeu');err.code='badjson';no(err)}})}};
+}
 function xhrGet(url,ms){return new Promise((ok,no)=>{
   const x=new XMLHttpRequest();x.open('GET',url,true);try{x.timeout=ms}catch(e){}
-  x.onload=()=>{const r={ok:x.status>=200&&x.status<300,status:x.status,
-    text:()=>Promise.resolve(x.responseText),
-    json:()=>Promise.resolve(JSON.parse(x.responseText))};ok(r)};
-  x.onerror=()=>no(Error('sem conexao'));x.ontimeout=()=>no(Error('O servidor demorou demais para responder'));
+  x.onload=()=>ok(respOf(x.status,x.responseText));
+  x.onerror=()=>{const e=Error('sem conexão');e.code='offline';no(e)};
+  x.ontimeout=()=>{const e=Error('O servidor demorou demais para responder');e.code='timeout';no(e)};
   x.send()})}
-async function get(url,ms){
-  ms=ms||45000;
+async function fetchGet(url,ms){
   const full=window.Android?'/get?u='+encodeURIComponent(url):url;
-  if(!window.fetch){const r=await xhrGet(full,ms);if(!r.ok)throw Error('O servidor respondeu '+r.status);return r}
+  if(!window.fetch){const r=await xhrGet(full,ms);if(!r.ok){const e=Error('O servidor respondeu '+r.status);e.code='http';e.status=r.status;throw e}return r}
   const ctl=window.AbortController?new AbortController():null;
   const timer=ctl?setTimeout(()=>ctl.abort(),ms):null;
   try{
     const req=fetch(full,ctl?{signal:ctl.signal}:undefined);
-    const r=ctl?await req:await Promise.race([req,new Promise((ok,no)=>setTimeout(()=>no(Error('O servidor demorou demais para responder')),ms))]);
-    if(!r.ok)throw Error('O servidor respondeu '+r.status);return r}
-  catch(e){if(e&&e.name==='AbortError')throw Error('O servidor demorou demais para responder');throw e}
+    const r=ctl?await req:await Promise.race([req,new Promise((ok,no)=>setTimeout(()=>{const e=Error('O servidor demorou demais para responder');e.code='timeout';no(e)},ms))]);
+    if(!r.ok){const e=Error('O servidor respondeu '+r.status);e.code='http';e.status=r.status;throw e}return r}
+  catch(e){if(e&&e.name==='AbortError'){const err=Error('O servidor demorou demais para responder');err.code='timeout';throw err}
+    if(e&&!e.code)e.code='offline';throw e}
   finally{if(timer)clearTimeout(timer)}}
+async function get(url,ms){
+  ms=ms||45000;
+  if(window.Android&&window.Android.httpGet){
+    try{
+      const r=await bridgeGet(url,ms);
+      if(!(r.status>=200&&r.status<300)){const e=Error('O servidor respondeu '+r.status);e.code='http';e.status=r.status;throw e}
+      return respOf(r.status,r.body||'');
+    }catch(e){
+      if(e&&e.code==='http')throw e; /* servidor respondeu: não adianta tentar de novo */
+      return fetchGet(url,ms); /* ponte falhou (rede): tenta pelo navegador */
+    }
+  }
+  return fetchGet(url,ms);
+}
+function loginError(e){
+  if(!e)return 'Não consegui entrar. Tente de novo.';
+  if(e.code==='timeout')return 'O servidor demorou demais para responder. Confira sua internet e tente de novo.';
+  if(e.code==='offline')return 'Sem conexão com o servidor. Confira a internet da TV Box e tente de novo.';
+  if(e.code==='http'&&(e.status===401||e.status===403))return 'O servidor recusou o acesso (erro '+e.status+'). Confira login e senha e tente de novo.';
+  if(e.code==='http')return 'O servidor respondeu com erro '+e.status+'. Tente de novo daqui a pouco.';
+  if(e.code==='badjson')return 'O servidor respondeu algo estranho. Tente de novo daqui a pouco.';
+  return e.message||'Não consegui entrar. Tente de novo.';
+}
 async function loadXtream(c){
   const base=SERVER, q=`username=${encodeURIComponent(c.user)}&password=${encodeURIComponent(c.pass)}`;
   const api=async a=>(await get(`${base}/player_api.php?${q}&action=${a}`)).json();
@@ -185,9 +229,9 @@ async function load(c,fileText,quiet){
 }
 
 /* ---------- telas ---------- */
-function setup(error){stopHero();
+function setup(error,entered){stopHero();
   goBack=data.live.length||data.movie.length||data.series.length?home:null;
-  const c=cfg&&cfg.mode==='xtream'?cfg:{};
+  const c=entered||(cfg&&cfg.mode==='xtream'?cfg:{});
   app.innerHTML=`<form><h1>TV<b>2V</b></h1><p class="msg">Entre com seu login e senha.</p>
   <label class="msg">Login<input name="user" placeholder="Usuário" autocapitalize="off" autocomplete="username" value="${esc(c.user||'')}"></label>
   <label class="msg">Senha<input name="pass" type="password" placeholder="Senha" autocomplete="current-password" value="${esc(c.pass||'')}"></label>
@@ -199,16 +243,20 @@ function setup(error){stopHero();
   const f=$('form').elements;
   (f.user.value?(f.pass.value?$('form .on'):f.pass):f.user).focus();
   $('form').onsubmit=async e=>{e.preventDefault();
-    let server=SERVER, user=f.user.value.trim(), pass=f.pass.value;
-    if(!user||!pass)return setup('Preencha login e senha.');
+    let server=SERVER, user=f.user.value.trim(), pass=f.pass.value.trim();
+    if(!user||!pass)return setup('Preencha login e senha.',{user:user,pass:pass});
     const btn=$('form .on');btn.disabled=true;btn.textContent='Entrando…';
     try{
       let info;
-      try{info=await(await get(`${server}/player_api.php?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}`,20000)).json()}
-      catch(err){throw Error('Não consegui falar com o servidor. Confira sua internet e tente de novo.')}
+      try{info=await(await get(server+'/player_api.php?username='+encodeURIComponent(user)+'&password='+encodeURIComponent(pass),30000)).json()}
+      catch(err){throw Error(loginError(err))}
       if(!info||!info.user_info||String(info.user_info.auth)!=='1')throw Error('Login ou senha inválidos. Confira os dados e tente de novo.');
-      await load({mode:'xtream',server,user,pass});home();
-    }catch(err){setup(err.message)}};
+      const st=String(info.user_info.status||'');
+      if(st&&st!=='Active')throw Error('Sua conta está '+(st==='Expired'?'vencida':st==='Banned'||st==='Disabled'?'bloqueada':st)+'. Fale com quem te vendeu a lista.');
+      try{await load({mode:'xtream',server:server,user:user,pass:pass})}
+      catch(err){throw Error('Login aceito, mas nao consegui baixar a lista: '+loginError(err))}
+      home();
+    }catch(err){setup(err.message,{user:user,pass:pass})}};
 }
 function setupM3u(error){stopHero();
   goBack=data.live.length||data.movie.length||data.series.length?home:null;

@@ -23,6 +23,9 @@ import java.net.*;
 
 public class MainActivity extends Activity {
     private static final String HOST = "tv2v.local";
+    private static final String UA =
+            "Mozilla/5.0 (Linux; Android 10; TV) AppleWebKit/537.36 (KHTML, like Gecko) "
+                    + "Chrome/90.0 Mobile Safari/537.36 TV2V";
     private static final String LATEST_RELEASE_URL =
             "https://api.github.com/repos/DevPedroBala/TV2V/releases/latest";
     private WebView web;
@@ -288,15 +291,86 @@ public class MainActivity extends Activity {
             c.setConnectTimeout(20000);
             c.setReadTimeout(120000);
             c.setInstanceFollowRedirects(false);
+            c.setRequestProperty("User-Agent", UA);
+            c.setRequestProperty("Accept", "application/json, text/plain, */*");
             int code = c.getResponseCode();
             if (code >= 300 && code < 400) { url = new URL(url, c.getHeaderField("Location")); continue; }
-            if (code != 200) break;
-            return new WebResourceResponse("text/plain", "utf-8", c.getInputStream());
+            InputStream in = code >= 200 && code < 300 ? c.getInputStream() : c.getErrorStream();
+            if (in == null) in = new ByteArrayInputStream(new byte[0]);
+            return new WebResourceResponse("text/plain", "utf-8", code, "OK", null, in);
         }
         throw new IOException("sem resposta");
     }
 
     private class Bridge {
+        /*
+         * Busca uma URL fora do navegador (sem CORS nem bloqueio de conteúdo misto,
+         * que travavam o login na TV Box) e devolve o resultado pro JavaScript:
+         * {"status":200,"body":"..."} ou {"error":"offline|timeout|...","message":"..."}.
+         */
+        @JavascriptInterface public void httpGet(final String address, final String callbackId) {
+            new Thread(() -> {
+                JSONObject out = new JSONObject();
+                try {
+                    URL url = new URL(address);
+                    if (!"http".equals(url.getProtocol()) && !"https".equals(url.getProtocol())) {
+                        throw new IOException("endereço inválido");
+                    }
+                    for (int i = 0; i < 5; i++) {
+                        HttpURLConnection c = (HttpURLConnection) url.openConnection();
+                        c.setConnectTimeout(15000);
+                        c.setReadTimeout(60000);
+                        c.setInstanceFollowRedirects(false);
+                        c.setRequestProperty("User-Agent", UA);
+                        c.setRequestProperty("Accept", "application/json, text/plain, */*");
+                        int code = c.getResponseCode();
+                        if (code >= 300 && code < 400 && c.getHeaderField("Location") != null) {
+                            url = new URL(url, c.getHeaderField("Location"));
+                            c.disconnect();
+                            continue;
+                        }
+                        InputStream in = code >= 200 && code < 300
+                                ? c.getInputStream() : c.getErrorStream();
+                        String body = "";
+                        if (in != null) {
+                            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                            byte[] chunk = new byte[65536];
+                            int n;
+                            while ((n = in.read(chunk)) != -1) {
+                                buf.write(chunk, 0, n);
+                                if (buf.size() > 96 * 1024 * 1024) {
+                                    throw new IOException("resposta grande demais");
+                                }
+                            }
+                            in.close();
+                            body = buf.toString("UTF-8");
+                        }
+                        out.put("status", code);
+                        out.put("body", body);
+                        c.disconnect();
+                        break;
+                    }
+                    if (!out.has("status")) throw new IOException("sem resposta");
+                } catch (UnknownHostException e) {
+                    putError(out, "offline", "Sem conexão com o servidor");
+                } catch (SocketTimeoutException e) {
+                    putError(out, "timeout", "O servidor demorou demais para responder");
+                } catch (Exception e) {
+                    putError(out, "offline", "Não consegui falar com o servidor");
+                }
+                final String payload = out.toString();
+                runOnUiThread(() -> web.evaluateJavascript(
+                        "window.__tv2vHttp&&__tv2vHttp(" + JSONObject.quote(callbackId)
+                                + "," + JSONObject.quote(payload) + ")", null));
+            }).start();
+        }
+        private void putError(JSONObject out, String code, String message) {
+            try {
+                out.put("error", code);
+                out.put("message", message);
+            } catch (Exception ignored) {
+            }
+        }
         @JavascriptInterface public void play(final String url, final String title, final String id,
                                               final double start, final boolean live) {
             runOnUiThread(() -> startActivity(new Intent(MainActivity.this, PlayerActivity.class)
