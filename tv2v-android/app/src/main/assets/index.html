@@ -64,7 +64,14 @@ const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{retur
 const save=(k,x)=>{try{localStorage.setItem(k,JSON.stringify(x))}catch{}};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const SERVER='http://godbye.top';
 let data={live:[],movie:[],series:[]}, cfg=read('tv2v_cfg',null), favs=read('tv2v_fav',{}), hist=read('tv2v_hist',{}), goBack=null;
+let serverChanged=false;
+if(cfg&&cfg.mode==='xtream'&&cfg.server!==SERVER){serverChanged=true;cfg.server=SERVER;save('tv2v_cfg',cfg);
+  const fix=u=>typeof u==='string'?u.replace(/^https?:\/\/[^/]+(?=\/(?:live|movie|series)\/)/i,SERVER):u;
+  for(const f of Object.values(favs))if(f)f.url=fix(f.url);
+  for(const h of Object.values(hist)){if(h.media)h.media.url=fix(h.media.url);if(h.card)h.card.url=fix(h.card.url)}
+  save('tv2v_fav',favs);save('tv2v_hist',hist)}
 
 /* ---------- armazenamento da lista no aparelho ---------- */
 function db(mode,val){return new Promise((ok,no)=>{const o=indexedDB.open('tv2v',1);
@@ -75,7 +82,7 @@ function db(mode,val){return new Promise((ok,no)=>{const o=indexedDB.open('tv2v'
 /* ---------- carregar lista ---------- */
 async function get(url){const r=await fetch(window.Android?'/get?u='+encodeURIComponent(url):url);if(!r.ok)throw Error('O servidor respondeu '+r.status);return r}
 async function loadXtream(c){
-  const base=c.server.replace(/\/+$/,''), q=`username=${encodeURIComponent(c.user)}&password=${encodeURIComponent(c.pass)}`;
+  const base=SERVER, q=`username=${encodeURIComponent(c.user)}&password=${encodeURIComponent(c.pass)}`;
   const api=async a=>(await get(`${base}/player_api.php?${q}&action=${a}`)).json();
   const out={live:[],movie:[],series:[]};
   for(const [type,cat,list] of [['live','get_live_categories','get_live_streams'],['movie','get_vod_categories','get_vod_streams'],['series','get_series_categories','get_series']]){
@@ -113,7 +120,7 @@ function parseM3U(text){
 async function load(c,fileText){
   app.innerHTML='<p class="msg">Carregando sua lista… listas grandes demoram um pouco.</p>';
   let d;
-  if(c.mode==='xtream'){try{d=await loadXtream(c)}catch(e){if(!c.url)throw e;c={mode:'m3u',url:c.url}}}
+  if(c.mode==='xtream'){c.server=SERVER;try{d=await loadXtream(c)}catch(e){if(!c.url)throw e;c={mode:'m3u',url:c.url}}}
   if(!d) d=parseM3U(fileText??await(await get(c.url)).text());
   if(!d.live.length&&!d.movie.length&&!d.series.length)throw Error('Nenhum item encontrado na lista');
   data=d;cfg=c;save('tv2v_cfg',c);try{await db('readwrite',d)}catch{}
@@ -123,8 +130,7 @@ async function load(c,fileText){
 function setup(error){stopHero();
   goBack=data.live.length||data.movie.length||data.series.length?home:null;
   const c=cfg&&cfg.mode==='xtream'?cfg:{};
-  app.innerHTML=`<form><h1>TV<b>2V</b></h1><p class="msg">Entre com os dados do seu IPTV.</p>
-  <label class="msg">Servidor<input name="server" placeholder="http://servidor:porta" autocapitalize="off" autocomplete="off" value="${esc(c.server||'')}"></label>
+  app.innerHTML=`<form><h1>TV<b>2V</b></h1><p class="msg">Entre com seu login e senha.</p>
   <label class="msg">Login<input name="user" placeholder="Usuário" autocapitalize="off" autocomplete="username" value="${esc(c.user||'')}"></label>
   <label class="msg">Senha<input name="pass" type="password" placeholder="Senha" autocomplete="current-password" value="${esc(c.pass||'')}"></label>
   <button class="on">Entrar</button>
@@ -133,16 +139,15 @@ function setup(error){stopHero();
   if(goBack)$('#cancel').onclick=home;
   $('#m3u').onclick=()=>setupM3u();
   const f=$('form').elements;
-  (f.server.value?(f.user.value?(f.pass.value?$('form .on'):f.pass):f.user):f.server).focus();
+  (f.user.value?(f.pass.value?$('form .on'):f.pass):f.user).focus();
   $('form').onsubmit=async e=>{e.preventDefault();
-    let server=f.server.value.trim().replace(/\/+$/,''), user=f.user.value.trim(), pass=f.pass.value;
-    if(!server||!user||!pass)return setup('Preencha servidor, login e senha.');
-    if(!/^https?:\/\//i.test(server))server='http://'+server;
+    let server=SERVER, user=f.user.value.trim(), pass=f.pass.value;
+    if(!user||!pass)return setup('Preencha login e senha.');
     const btn=$('form .on');btn.disabled=true;btn.textContent='Entrando…';
     try{
       let info;
       try{info=await(await get(`${server}/player_api.php?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}`)).json()}
-      catch(err){throw Error('Não consegui falar com o servidor. Confira o endereço e sua internet.')}
+      catch(err){throw Error('Não consegui falar com o servidor. Confira sua internet e tente de novo.')}
       if(!info||!info.user_info||String(info.user_info.auth)!=='1')throw Error('Login ou senha inválidos. Confira os dados e tente de novo.');
       await load({mode:'xtream',server,user,pass});home();
     }catch(err){setup(err.message)}};
@@ -152,15 +157,14 @@ function setupM3u(error){stopHero();
   app.innerHTML=`<form><h1>TV<b>2V</b></h1><p class="msg">Cole o link M3U da sua lista.</p>
   <input name="url" placeholder="Link M3U" autocapitalize="off"><label class="msg">Ou escolha o arquivo M3U <input name="file" type="file"></label>
   <button class="on">Entrar</button>
-  <button type="button" id="login">Entrar com servidor, login e senha</button>
+  <button type="button" id="login">Entrar com login e senha</button>
   ${goBack?'<button type="button" id="cancel">Voltar</button>':''}<p class="msg">${esc(error||'')}</p></form>`;
   if(goBack)$('#cancel').onclick=home;
   $('#login').onclick=()=>setup();
   $('form').elements.url.focus();
   $('form').onsubmit=async e=>{e.preventDefault();const f=e.target.elements;
     let c, file=f.file.files[0], url=f.url.value.trim();
-    if(url){c={mode:'m3u',url};
-      try{const u=new URL(url);if(u.pathname.endsWith('get.php')&&u.searchParams.get('username'))c={mode:'xtream',url,server:u.origin,user:u.searchParams.get('username'),pass:u.searchParams.get('password')}}catch{}}
+    if(url)c={mode:'m3u',url};
     else if(file)c={mode:'file'};
     else return;
     try{await load(c,c.mode==='file'?await file.text():undefined);home()}
@@ -305,7 +309,7 @@ async function showSeries(s){stopHero();
   app.innerHTML=header()+'<p class="msg">Carregando episódios…</p>';wire();
   let eps=s.eps;
   try{if(!eps){
-    const b=cfg.server.replace(/\/+$/,''),u=encodeURIComponent(cfg.user),p=encodeURIComponent(cfg.pass);
+    const b=SERVER,u=encodeURIComponent(cfg.user),p=encodeURIComponent(cfg.pass);
     const info=await(await get(`${b}/player_api.php?username=${u}&password=${p}&action=get_series_info&series_id=${s.sid}`)).json();
     eps=Object.values(info.episodes||{}).flat().map(e=>({name:`${s.name} T${e.season} E${e.episode_num}`,season:+e.season,num:+e.episode_num,url:`${b}/series/${u}/${p}/${e.id}.${e.container_extension||'mp4'}`}));
   }}catch(e){app.innerHTML=header()+`<p class="msg">Não consegui carregar os episódios: ${esc(e.message)}</p>`;wire();return}
@@ -400,6 +404,7 @@ window.onResumeApp=()=>{applyProgress();if($('#histGrid'))recent();else if($('#r
 window.back2v=()=>{if(!goBack)return false;goBack();return true};
 (async()=>{
   applyProgress();
+  if(serverChanged&&cfg&&cfg.user&&cfg.pass){try{await load(cfg);return home()}catch(e){return setup('Confira seu login e senha e tente de novo.')}}
   try{const d=await db('readonly');if(d&&cfg){data=d;return home()}}catch{}
   setup();
 })();
