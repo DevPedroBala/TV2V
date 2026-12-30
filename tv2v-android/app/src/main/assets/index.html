@@ -111,7 +111,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }catch(e){no()}
   }
   /* Mostra o QR Code ja gerado no painel e consulta o servidor sozinho.
-     boxId/statusId: elementos do painel. onOk(login,senha): chamado uma vez.
+     boxId/statusId: elementos do painel. onOk(login,senha,servidor): chamado uma vez.
      Retorna funcao para parar. Renova o codigo antes de vencer (10 min). */
   window.__tv2vQrPanel=function(boxId,statusId,onOk){
     var stopped=false,timer=null,retry=null,code='',born=0,down=false;
@@ -144,7 +144,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       xhr('GET',ATIV+'/api/status?c='+encodeURIComponent(code),null,function(d){
         if(stopped)return;
         if(d&&d.ok&&d.estado==='ativado'&&d.login&&d.senha){
-          stop();status('Ativado! Entrando…');onOk(d.login,d.senha);
+          stop();status('Ativado! Entrando…');onOk(d.login,d.senha,d.server||'');
         }else if(d&&d.ok&&d.estado==='expirado'&&(new Date()).getTime()-born>60000){
           renew();
         }
@@ -168,28 +168,34 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   window.__tv2vRetry=function(){location.reload()};
   window.__tv2vQr=function(){try{localStorage.setItem('tv2v_open_qr','1')}catch(e){}location.reload()};
   window.__tv2vClear=function(){try{localStorage.removeItem('tv2v_cfg')}catch(e){}location.reload()};
+  function normSrv(v){
+    v=String(v||'').replace(/^\s+|\s+$/g,'');
+    if(!v)return '';
+    if(!/^https?:\/\//i.test(v))v='http://'+v;
+    return v.replace(/\/+$/,'');
+  }
   window.__tv2vLogin=function(){
-    var u=document.getElementById('wu').value.replace(/^\s+|\s+$/g,''),pw=document.getElementById('wp').value.replace(/^\s+|\s+$/g,'');
-    if(!u||!pw){document.getElementById('wmsg').textContent='Preencha login e senha.';return}
-    try{localStorage.setItem('tv2v_cfg',JSON.stringify({mode:'xtream',server:'http://godnight.top',user:u,pass:pw}))}catch(e){}
+    var srv=normSrv(document.getElementById('ws').value),u=document.getElementById('wu').value.replace(/^\s+|\s+$/g,''),pw=document.getElementById('wp').value.replace(/^\s+|\s+$/g,'');
+    if(!srv||!u||!pw){document.getElementById('wmsg').textContent='Preencha servidor, login e senha.';return}
+    try{localStorage.setItem('tv2v_cfg',JSON.stringify({mode:'xtream',server:srv,user:u,pass:pw}))}catch(e){}
     location.reload();
   };
   setTimeout(function(){
     if(window.__tv2vBooted||!document.getElementById('bootmsg'))return;
     var cfg=null;try{cfg=JSON.parse(localStorage.getItem('tv2v_cfg'))}catch(e){}
-    var user=cfg&&cfg.user?cfg.user:'',pass=cfg&&cfg.pass?cfg.pass:'';
+    var user=cfg&&cfg.user?cfg.user:'',pass=cfg&&cfg.pass?cfg.pass:'',srv=cfg&&cfg.server?cfg.server:'http://godnight.top';
     document.getElementById('app').innerHTML='<div class="loginwrap">'+window.__tv2vQrPanelHtml()+
       '<form><h1>TV<b>2V</b></h1>'+
-      '<p class="msg">O aplicativo demorou para abrir neste aparelho. Entre com seu login e senha, ou ative pelo QR Code ao lado.</p>'+
+      '<p class="msg">O aplicativo demorou para abrir neste aparelho. Entre com servidor, login e senha, ou ative pelo QR Code ao lado.</p>'+
+      '<label class="msg">Servidor<input id="ws" placeholder="http://servidor:porta" autocapitalize="off" value="'+esc(srv)+'"></label>'+
       '<label class="msg">Login<input id="wu" placeholder="Usu\u00e1rio" autocapitalize="off" value="'+esc(user)+'"></label>'+
       '<label class="msg">Senha<input id="wp" type="password" placeholder="Senha" value="'+esc(pass)+'"></label>'+
       '<button class="on" type="button" onclick="__tv2vLogin()">Entrar</button>'+
-      '<button class="qrbtn" type="button" onclick="__tv2vQr()">Ativar por QR Code</button>'+
       '<button type="button" onclick="__tv2vRetry()">Tentar de novo</button>'+
       '<button type="button" onclick="__tv2vClear()">Limpar conta salva</button>'+
       '<p class="msg" id="wmsg"></p></form></div>';
-    window.__tv2vQrPanel('qrpanelbox','qrpanelstatus',function(login,senha){
-      try{localStorage.setItem('tv2v_cfg',JSON.stringify({mode:'xtream',server:'http://godnight.top',user:login,pass:senha}))}catch(e){}
+    window.__tv2vQrPanel('qrpanelbox','qrpanelstatus',function(login,senha,servidor){
+      try{localStorage.setItem('tv2v_cfg',JSON.stringify({mode:'xtream',server:normSrv(servidor)||'http://godnight.top',user:login,pass:senha}))}catch(e){}
       location.reload();
     });
   },8000);
@@ -202,12 +208,13 @@ const read=(k,d)=>{try{var r=JSON.parse(localStorage.getItem(k));return r==null?
 const save=(k,x)=>{try{localStorage.setItem(k,JSON.stringify(x))}catch(e){}};
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-const SERVERS=['http://godnight.top','http://godbye.top'];
+const DEFAULT_SERVER='http://godnight.top';
+function normServer(v){v=String(v==null?'':v).trim();if(!v)return '';if(!/^https?:\/\//i.test(v))v='http://'+v;return v.replace(/\/+$/,'')}
 const ATIVACAO='https://tv2v-ativacao.domsshub.workers.dev';
 let qrTimer=null;
 let qrPanelStop=null;
 function stopQr(){if(qrTimer){clearInterval(qrTimer);qrTimer=null}if(qrPanelStop){try{qrPanelStop()}catch(e){}qrPanelStop=null}}
-let SERVER=SERVERS[0];
+let SERVER=DEFAULT_SERVER;
 const asObj=x=>x&&typeof x==='object'&&!Array.isArray(x)?x:{};
 let data={live:[],movie:[],series:[]}, cfg=read('tv2v_cfg',null), favs=asObj(read('tv2v_fav',{})), hist=asObj(read('tv2v_hist',{})), goBack=null;
 if(!cfg||typeof cfg!=='object'||Array.isArray(cfg))cfg=null;
@@ -227,8 +234,7 @@ function useServer(srv){
 }
 try{
   if(cfg&&cfg.mode==='xtream'){
-    /* conta salva nas versões com o domínio errado: volta pro principal */
-    const saved=SERVERS.indexOf(cfg.server)>=0?cfg.server:SERVERS[0];
+    const saved=normServer(cfg.server)||DEFAULT_SERVER;
     if(saved!==cfg.server)serverChanged=true;
     SERVER=saved;cfg.server=saved;save('tv2v_cfg',cfg);
     for(const f of Object.values(favs))if(f&&typeof f==='object')f.url=fixUrl(f.url);
@@ -239,8 +245,7 @@ try{
   }
 }catch(e){console.warn('migracao',e)}
 function serverOrder(preferred){
-  const first=SERVERS.indexOf(preferred)>=0?preferred:SERVERS[0];
-  return [first].concat(SERVERS.filter(function(x){return x!==first}));
+  return [normServer(preferred)||SERVER||DEFAULT_SERVER];
 }
 
 /* ---------- armazenamento da lista no aparelho ---------- */
@@ -375,48 +380,39 @@ async function load(c,fileText,quiet){
 function setup(error,entered){stopHero();stopQr();
   goBack=data.live.length||data.movie.length||data.series.length?home:null;
   const c=entered||(cfg&&cfg.mode==='xtream'?cfg:{});
-  app.innerHTML='<div class="loginwrap">'+window.__tv2vQrPanelHtml()+`<form class="login"><h1>TV<b>2V</b></h1><p class="msg">Entre com seu login e senha, ou ative pelo QR Code ao lado.</p>
+  app.innerHTML='<div class="loginwrap">'+window.__tv2vQrPanelHtml()+`<form class="login"><h1>TV<b>2V</b></h1><p class="msg">Entre com servidor, login e senha, ou ative pelo QR Code ao lado.</p>
+  <label class="msg">Servidor<input name="server" placeholder="http://servidor:porta" autocapitalize="off" autocomplete="off" value="${esc(c.server||SERVER||DEFAULT_SERVER)}"></label>
   <label class="msg">Login<input name="user" placeholder="Usuário" autocapitalize="off" autocomplete="username" value="${esc(c.user||'')}"></label>
   <label class="msg">Senha<input name="pass" type="password" placeholder="Senha" autocomplete="current-password" value="${esc(c.pass||'')}"></label>
   <button class="on">Entrar</button>
-  <button type="button" id="qr" class="qrbtn">Ativar por QR Code</button>
   <button type="button" id="m3u">Entrar com link M3U</button>
   ${goBack?'<button type="button" id="cancel">Voltar</button>':''}<p class="msg">${esc(error||'')}</p></form></div>`;
-  qrPanelStop=window.__tv2vQrPanel('qrpanelbox','qrpanelstatus',function(login,senha){
-    load({mode:'xtream',server:SERVERS[0],user:login,pass:senha}).then(home).catch(function(err){
-      setup('Ativação recebida, mas não consegui baixar a lista: '+loginError(err),{user:login,pass:senha});
+  qrPanelStop=window.__tv2vQrPanel('qrpanelbox','qrpanelstatus',function(login,senha,servidor){
+    var srv=normServer(servidor)||DEFAULT_SERVER;
+    load({mode:'xtream',server:srv,user:login,pass:senha}).then(home).catch(function(err){
+      setup('Ativação recebida, mas não consegui baixar a lista: '+loginError(err),{server:srv,user:login,pass:senha});
     });
   });
   if(goBack)$('#cancel').onclick=home;
   $('#m3u').onclick=()=>setupM3u();
-  $('#qr').onclick=()=>setupQr();
   const f=$('form').elements;
-  (f.user.value?(f.pass.value?$('form .on'):f.pass):f.user).focus();
+  (f.server.value?(f.user.value?(f.pass.value?$('form .on'):f.pass):f.user):f.server).focus();
   $('form').onsubmit=async e=>{e.preventDefault();
-    let user=f.user.value.trim(), pass=f.pass.value.trim();
-    if(!user||!pass)return setup('Preencha login e senha.',{user:user,pass:pass});
+    let server=normServer(f.server.value), user=f.user.value.trim(), pass=f.pass.value.trim();
+    if(!server||!user||!pass)return setup('Preencha servidor, login e senha.',{server:server,user:user,pass:pass});
     const btn=$('form .on');btn.disabled=true;btn.textContent='Entrando…';
     try{
-      let chosen=null,refusals=0,netErr=null,accountMsg=null;
-      for(const srv of SERVERS){
-        let info;
-        try{info=await(await get(srv+'/player_api.php?username='+encodeURIComponent(user)+'&password='+encodeURIComponent(pass),30000)).json()}
-        catch(err){netErr=err;continue}
-        if(!info||!info.user_info||String(info.user_info.auth)!=='1'){refusals++;continue}
-        const st=String(info.user_info.status||'');
-        if(st&&st!=='Active'){accountMsg='Sua conta está '+(st==='Expired'?'vencida':st==='Banned'||st==='Disabled'?'bloqueada':st)+'. Fale com quem te vendeu a lista.';continue}
-        chosen=srv;break;
-      }
-      if(!chosen){
-        if(accountMsg&&!netErr)throw Error(accountMsg);
-        if(refusals===SERVERS.length)throw Error('Login ou senha inválidos. Confira os dados e tente de novo.');
-        throw Error(loginError(netErr));
-      }
-      useServer(chosen);
-      try{await load({mode:'xtream',server:chosen,user:user,pass:pass})}
+      let info;
+      try{info=await(await get(server+'/player_api.php?username='+encodeURIComponent(user)+'&password='+encodeURIComponent(pass),30000)).json()}
+      catch(err){throw Error(loginError(err))}
+      if(!info||!info.user_info||String(info.user_info.auth)!=='1')throw Error('Login ou senha inválidos. Confira os dados e tente de novo.');
+      const st=String(info.user_info.status||'');
+      if(st&&st!=='Active')throw Error('Sua conta está '+(st==='Expired'?'vencida':st==='Banned'||st==='Disabled'?'bloqueada':st)+'. Fale com quem te vendeu a lista.');
+      useServer(server);
+      try{await load({mode:'xtream',server:server,user:user,pass:pass})}
       catch(err){throw Error('Login aceito, mas não consegui baixar a lista: '+loginError(err))}
       home();
-    }catch(err){setup(err.message,{user:user,pass:pass})}};
+    }catch(err){setup(err.message,{server:server,user:user,pass:pass})}};
 }
 
 /* ---------- ativacao por QR Code (servidor do Pedro na Cloudflare) ---------- */
@@ -479,8 +475,9 @@ function setupQr(){stopHero();stopQr();
         if(!d||!d.ok)return;
         if(d.estado==='ativado'&&d.login&&d.senha){
           stopQr();msg.textContent='Ativado! Entrando…';
-          load({mode:'xtream',server:SERVERS[0],user:d.login,pass:d.senha}).then(home).catch(function(err){
-            setup('Ativação recebida, mas não consegui baixar a lista: '+loginError(err),{user:d.login,pass:d.senha});
+          var srv=normServer(d.server)||DEFAULT_SERVER;
+          load({mode:'xtream',server:srv,user:d.login,pass:d.senha}).then(home).catch(function(err){
+            setup('Ativação recebida, mas não consegui baixar a lista: '+loginError(err),{server:srv,user:d.login,pass:d.senha});
           });
         }else if(d.estado==='expirado'&&tries>10){
           stopQr();msg.textContent='O QR Code venceu. Gere um novo.';
