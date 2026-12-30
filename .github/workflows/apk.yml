@@ -3,8 +3,8 @@ on:
   workflow_dispatch:
   pull_request:
   push:
-    tags:
-      - 'v*'
+    branches:
+      - main
 
 permissions:
   contents: write
@@ -24,11 +24,10 @@ jobs:
       - name: Definir versão
         shell: bash
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            VERSION_NAME="${GITHUB_REF_NAME#v}"
-          else
-            VERSION_NAME="1.1"
-          fi
+          # Versão crescente a cada execução: 1.<número da execução>.
+          # A primeira release já fica acima de 1.0/1.1 e o app compara
+          # os números parte a parte (1.10 > 1.9).
+          VERSION_NAME="1.$GITHUB_RUN_NUMBER"
           VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
           echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
@@ -45,27 +44,38 @@ jobs:
           if [[ -n "${TV2V_KEYSTORE_BASE64:-}" && -n "${TV2V_KEYSTORE_PASSWORD:-}" && -n "${TV2V_KEY_ALIAS:-}" && -n "${TV2V_KEY_PASSWORD:-}" ]]; then
             echo "$TV2V_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/tv2v.keystore"
             export TV2V_KEYSTORE_PATH="$RUNNER_TEMP/tv2v.keystore"
-            TASK="assembleRelease"
-            APK="tv2v-android/app/build/outputs/apk/release/app-release.apk"
+            echo "Assinando com a chave dos secrets."
           else
-            echo "Sem secret de assinatura: gerando APK debug."
-            TASK="assembleDebug"
-            APK="tv2v-android/app/build/outputs/apk/debug/app-debug.apk"
+            # Sem secrets, o build.gradle usa a chave fixa do repositório
+            # (release.keystore.b64), igual ao sinuca: mesma assinatura
+            # em toda versão, atualização instala por cima.
+            echo "Sem secret de assinatura: usando a chave fixa do repositório."
           fi
-          gradle -p tv2v-android "$TASK" \
+          gradle -p tv2v-android assembleRelease \
             -Ptv2vVersionCode="$VERSION_CODE" \
             -Ptv2vVersionName="$VERSION_NAME"
-          cp "$APK" TV2V.apk
+          cp tv2v-android/app/build/outputs/apk/release/app-release.apk TV2V.apk
       - uses: actions/upload-artifact@v4
         with:
           name: TV2V-apk
           path: TV2V.apk
       - name: Publicar release
-        if: startsWith(github.ref, 'refs/tags/v')
+        # Só em push na main (ou execução manual na main).
+        # Em pull_request é só build de validação, sem release.
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" TV2V.apk \
-            --title "TV2V $GITHUB_REF_NAME" \
-            --notes "Nova versão do TV2V. Quem já tem o aplicativo com atualização automática recebe o aviso ao abrir o app."
+          set -euo pipefail
+          TAG="v$VERSION_NAME"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG já existe: substituindo o APK."
+            gh release upload "$TAG" TV2V.apk --clobber
+          else
+            gh release create "$TAG" TV2V.apk \
+              --target "$GITHUB_SHA" \
+              --title "TV2V $TAG" \
+              --notes "Nova versão do TV2V. Quem já tem o aplicativo com atualização automática recebe o aviso ao abrir o app."
+          fi
+
