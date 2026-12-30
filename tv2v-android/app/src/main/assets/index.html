@@ -47,7 +47,7 @@ input{max-width:100%;min-width:0}input[type=file]{width:100%}
 </style>
 </head>
 <body>
-<div id="app"></div>
+<div id="app"><h1>TV<b>2V</b></h1><p class="msg" id="bootmsg">Carregando o TV2V…</p></div>
 <div id="player">
   <video id="v" playsinline></video>
   <div id="ctl">
@@ -65,13 +65,19 @@ const save=(k,x)=>{try{localStorage.setItem(k,JSON.stringify(x))}catch{}};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const SERVER='http://godbye.top';
-let data={live:[],movie:[],series:[]}, cfg=read('tv2v_cfg',null), favs=read('tv2v_fav',{}), hist=read('tv2v_hist',{}), goBack=null;
+const asObj=x=>x&&typeof x==='object'&&!Array.isArray(x)?x:{};
+let data={live:[],movie:[],series:[]}, cfg=read('tv2v_cfg',null), favs=asObj(read('tv2v_fav',{})), hist=asObj(read('tv2v_hist',{})), goBack=null;
+if(!cfg||typeof cfg!=='object'||Array.isArray(cfg))cfg=null;
+const fixUrl=u=>typeof u==='string'?u.replace(/^https?:\/\/[^/]+(?=\/(?:live|movie|series)\/)/i,SERVER):u;
 let serverChanged=false;
-if(cfg&&cfg.mode==='xtream'&&cfg.server!==SERVER){serverChanged=true;cfg.server=SERVER;save('tv2v_cfg',cfg);
-  const fix=u=>typeof u==='string'?u.replace(/^https?:\/\/[^/]+(?=\/(?:live|movie|series)\/)/i,SERVER):u;
-  for(const f of Object.values(favs))if(f)f.url=fix(f.url);
-  for(const h of Object.values(hist)){if(h.media)h.media.url=fix(h.media.url);if(h.card)h.card.url=fix(h.card.url)}
-  save('tv2v_fav',favs);save('tv2v_hist',hist)}
+try{
+  if(cfg&&cfg.mode==='xtream'&&cfg.server!==SERVER){serverChanged=true;cfg.server=SERVER;save('tv2v_cfg',cfg);
+    for(const f of Object.values(favs))if(f&&typeof f==='object')f.url=fixUrl(f.url);
+    for(const h of Object.values(hist))if(h&&typeof h==='object'){
+      if(h.media&&typeof h.media==='object')h.media.url=fixUrl(h.media.url);
+      if(h.card&&typeof h.card==='object')h.card.url=fixUrl(h.card.url)}
+    save('tv2v_fav',favs);save('tv2v_hist',hist)}
+}catch(e){console.warn('migracao',e)}
 
 /* ---------- armazenamento da lista no aparelho ---------- */
 function db(mode,val){return new Promise((ok,no)=>{const o=indexedDB.open('tv2v',1);
@@ -80,14 +86,22 @@ function db(mode,val){return new Promise((ok,no)=>{const o=indexedDB.open('tv2v'
     const r=mode==='readonly'?s.get('data'):s.put(val,'data');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}})}
 
 /* ---------- carregar lista ---------- */
-async function get(url){const r=await fetch(window.Android?'/get?u='+encodeURIComponent(url):url);if(!r.ok)throw Error('O servidor respondeu '+r.status);return r}
+async function get(url,ms=45000){
+  const ctl=window.AbortController?new AbortController():null;
+  const timer=ctl?setTimeout(()=>ctl.abort(),ms):null;
+  try{const r=await fetch(window.Android?'/get?u='+encodeURIComponent(url):url,ctl?{signal:ctl.signal}:undefined);
+    if(!r.ok)throw Error('O servidor respondeu '+r.status);return r}
+  catch(e){if(e&&e.name==='AbortError')throw Error('O servidor demorou demais para responder');throw e}
+  finally{if(timer)clearTimeout(timer)}}
 async function loadXtream(c){
   const base=SERVER, q=`username=${encodeURIComponent(c.user)}&password=${encodeURIComponent(c.pass)}`;
   const api=async a=>(await get(`${base}/player_api.php?${q}&action=${a}`)).json();
   const out={live:[],movie:[],series:[]};
   for(const [type,cat,list] of [['live','get_live_categories','get_live_streams'],['movie','get_vod_categories','get_vod_streams'],['series','get_series_categories','get_series']]){
-    const cats=Object.fromEntries((await api(cat)).map(x=>[x.category_id,x.category_name]));
-    for(const s of await api(list)){
+    const catList=await api(cat);if(!Array.isArray(catList))throw Error('Login ou senha inválidos, ou o servidor não respondeu direito');
+    const cats=Object.fromEntries(catList.map(x=>[x.category_id,x.category_name]));
+    const items=await api(list);if(!Array.isArray(items))throw Error('O servidor não devolveu a lista');
+    for(const s of items){
       const id=s.stream_id??s.series_id, path=`${encodeURIComponent(c.user)}/${encodeURIComponent(c.pass)}/${id}`;
       out[type].push({type,key:type+id,name:s.name,img:s.stream_icon||s.cover||'',cat:cats[s.category_id]||'Outros',added:+s.added||+s.last_modified||0,
         sid:type==='series'?id:null,
@@ -117,8 +131,8 @@ function parseM3U(text){
   }
   return out;
 }
-async function load(c,fileText){
-  app.innerHTML='<p class="msg">Carregando sua lista… listas grandes demoram um pouco.</p>';
+async function load(c,fileText,quiet){
+  if(!quiet)app.innerHTML='<h1>TV<b>2V</b></h1><p class="msg">Carregando sua lista… listas grandes demoram um pouco.</p>';
   let d;
   if(c.mode==='xtream'){c.server=SERVER;try{d=await loadXtream(c)}catch(e){if(!c.url)throw e;c={mode:'m3u',url:c.url}}}
   if(!d) d=parseM3U(fileText??await(await get(c.url)).text());
@@ -146,7 +160,7 @@ function setup(error){stopHero();
     const btn=$('form .on');btn.disabled=true;btn.textContent='Entrando…';
     try{
       let info;
-      try{info=await(await get(`${server}/player_api.php?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}`)).json()}
+      try{info=await(await get(`${server}/player_api.php?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}`,20000)).json()}
       catch(err){throw Error('Não consegui falar com o servidor. Confira sua internet e tente de novo.')}
       if(!info||!info.user_info||String(info.user_info.auth)!=='1')throw Error('Login ou senha inválidos. Confira os dados e tente de novo.');
       await load({mode:'xtream',server,user,pass});home();
@@ -172,7 +186,7 @@ function setupM3u(error){stopHero();
 }
 const allItems=()=>[...data.live,...data.movie,...data.series];
 const finished=(t,d)=>d>0&&(t/d>=.95||d-t<=90);
-function pruneHist(){let changed=false;for(const [k,h] of Object.entries(hist))if(finished(h.t,h.d)){delete hist[k];changed=true}if(changed)save('tv2v_hist',hist)}
+function pruneHist(){let changed=false;for(const [k,h] of Object.entries(hist))if(!h||typeof h!=='object'||!h.card||!h.media||finished(h.t,h.d)){delete hist[k];changed=true}if(changed)save('tv2v_hist',hist)}
 function card(item,pct,opts={}){
   const el=document.createElement('div');el.className='card f';el.tabIndex=0;
   el.innerHTML=`<div class="pic">${esc(item.name)}${item.img?`<img loading="lazy" src="${esc(item.img)}" alt="" onerror="this.remove()">`:''}${pct?`<i class="prog" style="width:${pct}%"></i>`:''}</div>
@@ -264,7 +278,7 @@ function home(){
     const r=document.createElement('div');r.className='row';
     entries.forEach(([i,p,opts])=>r.append(card(i,p,opts)));
     $('#rows').append(head,r)};
-  row('Favoritos',Object.values(favs).slice(0,20).map(i=>[i,0]));
+  row('Favoritos',Object.values(favs).filter(i=>i&&typeof i==='object'&&i.name).slice(0,20).map(i=>[i,0]));
   for(const t of ['movie','series','live']){
     const list=[...withImg(data[t]),...data[t].filter(i=>!i.img)].slice(0,20);
     row(NAMES[t],list.map(i=>[i,0]),t);
@@ -397,16 +411,43 @@ addEventListener('keydown',e=>{
 
 function applyProgress(){
   if(!window.Android)return;let p;try{p=JSON.parse(Android.progress())}catch{return}
-  for(const [k,h] of Object.entries(hist))if((h.media.key||h.media.url)===p.id){
+  for(const [k,h] of Object.entries(hist))if(h&&h.media&&(h.media.key||h.media.url)===p.id){
     if(finished(p.t,p.d))delete hist[k];else{h.t=p.t;h.d=p.d}save('tv2v_hist',hist)}
 }
 window.onResumeApp=()=>{applyProgress();if($('#histGrid'))recent();else if($('#rows'))home()};
 window.back2v=()=>{if(!goBack)return false;goBack();return true};
+function bootFallback(msg){
+  stopHero();
+  app.innerHTML=`<form><h1>TV<b>2V</b></h1><p class="msg">${esc(msg||'Algo deu errado ao abrir o aplicativo.')}</p>
+  <button class="on" id="retry" type="button">Tentar de novo</button>
+  <button id="login2" type="button">Entrar com login e senha</button>
+  <button id="clear2" type="button">Limpar conta salva</button></form>`;
+  $('#retry').onclick=()=>location.reload();
+  $('#login2').onclick=()=>setup();
+  $('#clear2').onclick=()=>{try{localStorage.removeItem('tv2v_cfg')}catch{}cfg=null;setup()};
+  $('#retry').focus();
+}
+addEventListener('error',()=>{if(!app.innerHTML||$('#bootmsg'))bootFallback()});
 (async()=>{
-  applyProgress();
-  if(serverChanged&&cfg&&cfg.user&&cfg.pass){try{await load(cfg);return home()}catch(e){return setup('Confira seu login e senha e tente de novo.')}}
-  try{const d=await db('readonly');if(d&&cfg){data=d;return home()}}catch{}
-  setup();
+  try{
+    applyProgress();
+    let cached=null;
+    try{cached=await db('readonly')}catch{}
+    if(cached&&cfg&&cached.live&&cached.movie&&cached.series){
+      data=cached;
+      if(serverChanged){for(const t of ['live','movie','series'])for(const i of data[t])if(i&&typeof i==='object')i.url=fixUrl(i.url);
+        try{await db('readwrite',data)}catch{}}
+      home();
+      if(serverChanged&&cfg.mode==='xtream'&&cfg.user&&cfg.pass)
+        load(cfg,undefined,true).then(()=>{if($('#rows'))home()}).catch(()=>{});
+      return;
+    }
+    if(cfg&&cfg.mode==='xtream'&&cfg.user&&cfg.pass){
+      try{await load(cfg);return home()}
+      catch(e){return setup('Não consegui carregar sua lista. Confira seu login e senha e tente de novo.')}
+    }
+    setup();
+  }catch(e){bootFallback()}
 })();
 </script>
 </body>
