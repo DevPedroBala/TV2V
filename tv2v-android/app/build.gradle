@@ -1,0 +1,55 @@
+plugins { id 'com.android.application' }
+
+// Versão configurável pelo workflow: -Ptv2vVersionCode=... -Ptv2vVersionName=...
+def tv2vVersionCode = (findProperty('tv2vVersionCode') ?: '2').toString().toInteger()
+def tv2vVersionName = (findProperty('tv2vVersionName') ?: '1.1').toString()
+
+// Assinatura estável opcional, vinda de secrets do GitHub Actions.
+// Sem essas variáveis o build continua funcionando (debug / release sem assinatura).
+def tv2vKeystorePath = System.getenv('TV2V_KEYSTORE_PATH')
+def tv2vKeystorePassword = System.getenv('TV2V_KEYSTORE_PASSWORD')
+def tv2vKeyAlias = System.getenv('TV2V_KEY_ALIAS')
+def tv2vKeyPassword = System.getenv('TV2V_KEY_PASSWORD')
+def hasStableSigning = tv2vKeystorePath && tv2vKeystorePassword && tv2vKeyAlias && tv2vKeyPassword
+
+android {
+    namespace 'com.tv2v.app'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.tv2v.app'
+        minSdk 21
+        targetSdk 34
+        versionCode tv2vVersionCode
+        versionName tv2vVersionName
+    }
+    signingConfigs {
+        if (hasStableSigning) {
+            release {
+                storeFile file(tv2vKeystorePath)
+                storePassword tv2vKeystorePassword
+                keyAlias tv2vKeyAlias
+                keyPassword tv2vKeyPassword
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (hasStableSigning) {
+                signingConfig signingConfigs.release
+            }
+        }
+        debug {
+            if (hasStableSigning) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { abortOnError false }
+}
+dependencies {
+    implementation 'androidx.media3:media3-exoplayer:1.4.1'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.4.1'
+    implementation 'androidx.media3:media3-ui:1.4.1'
+}
