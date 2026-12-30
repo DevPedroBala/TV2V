@@ -7,7 +7,7 @@
 <title>TV2V</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:#0c0f0e;color:#eef3f0;font:16px system-ui,sans-serif;padding:16px}
+body{background:linear-gradient(180deg,#0e1a13,#0c0f0e 420px);min-height:100vh;color:#eef3f0;font:16px system-ui,sans-serif;padding:16px}
 h1{font-size:26px}h1 b,h2 b{color:#22c55e}h2{font-size:18px;margin:20px 0 10px}
 button,input{font:inherit;color:inherit;background:#171c1a;border:2px solid transparent;border-radius:10px;padding:10px 14px}
 button{cursor:pointer}
@@ -15,13 +15,22 @@ button{cursor:pointer}
 .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px}.bar h1{margin-right:auto}
 .on{background:#22c55e;color:#04130a}
 .big{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.big button{padding:32px 6px;font-weight:600}
-.row{display:flex;gap:12px;overflow-x:auto;padding-bottom:8px}.row .card{flex:0 0 130px}
+.row{display:flex;gap:12px;overflow-x:auto;padding:4px 2px 12px;scrollbar-width:none}.row::-webkit-scrollbar{display:none}.row .card{flex:0 0 150px}
+.hero{position:relative;border-radius:18px;overflow:hidden;min-height:300px;display:flex;align-items:flex-end;background:#10301f;margin-bottom:16px}
+.hero img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.55}
+.hero .shade{position:absolute;inset:0;background:linear-gradient(90deg,#000d,#0003 60%,transparent),linear-gradient(0deg,#000c,transparent 55%)}
+.hero .info{position:relative;padding:26px;max-width:640px}.hero .tag{color:#22c55e;font-weight:700;text-transform:uppercase;font-size:13px;letter-spacing:1px}
+.hero h2{font-size:38px;margin:6px 0;line-height:1.1}.hero .cat{color:#cfe3d6;margin-bottom:16px}
+.hero .play{background:#22c55e;color:#04130a;font-weight:700;font-size:18px;padding:12px 30px;border-radius:12px}
+.rm{position:absolute;top:4px;left:4px;padding:2px 9px;background:#000c;font-weight:700;z-index:2}
+.card:focus,.hero .play:focus{border-color:#22c55e;transform:scale(1.04)}
+.rowhead{display:flex;align-items:center;gap:12px}.rowhead h2{margin-right:auto}.rowhead button{padding:6px 14px}
 .browse{display:flex;gap:14px}
 .cats{width:200px;flex:none;display:flex;flex-direction:column;gap:6px;max-height:80vh;overflow:auto}.cats button{text-align:left}
 .grid{flex:1;display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px;align-content:start}
 .card{position:relative;border:2px solid transparent;border-radius:12px;cursor:pointer;background:#171c1a;overflow:hidden}
-.pic{aspect-ratio:1;background:#10301f;display:flex;align-items:center;justify-content:center;text-align:center;position:relative;overflow:hidden;padding:8px;font-size:13px}
-.pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#171c1a}
+.pic{aspect-ratio:2/3;background:#10301f;display:flex;align-items:center;justify-content:center;text-align:center;position:relative;overflow:hidden;padding:8px;font-size:13px}
+.pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#171c1a}
 .nm{padding:6px 8px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .star{position:absolute;top:4px;right:4px;padding:2px 8px;background:#000a}
 .prog{position:absolute;left:0;bottom:0;height:5px;background:#22c55e}
@@ -34,7 +43,7 @@ input{max-width:100%;min-width:0}input[type=file]{width:100%}
 #ctl{position:absolute;left:0;right:0;bottom:0;padding:16px;background:#000c;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center}
 #ctl .t{width:100%;text-align:center}#seek{width:100%;accent-color:#22c55e;padding:0}
 #player.hide #ctl{display:none}
-@media(max-width:600px){.browse{flex-direction:column}.cats{width:100%;flex-direction:row;overflow-x:auto}.cats button{white-space:nowrap}.grid{grid-template-columns:repeat(3,1fr);gap:8px}.big button{padding:22px 4px}}
+@media(max-width:600px){.hero{min-height:220px}.hero h2{font-size:26px}.row .card{flex-basis:118px}.browse{flex-direction:column}.cats{width:100%;flex-direction:row;overflow-x:auto}.cats button{white-space:nowrap}.grid{grid-template-columns:repeat(3,1fr);gap:8px}.big button{padding:22px 4px}}
 </style>
 </head>
 <body>
@@ -158,11 +167,16 @@ function setupM3u(error){
     catch(err){setupM3u('Não consegui carregar: '+err.message+'. Confira os dados. O navegador também pode ter bloqueado o servidor.')}};
 }
 const allItems=()=>[...data.live,...data.movie,...data.series];
-function card(item,pct){
+const finished=(t,d)=>d>0&&(t/d>=.95||d-t<=90);
+function pruneHist(){let changed=false;for(const [k,h] of Object.entries(hist))if(finished(h.t,h.d)){delete hist[k];changed=true}if(changed)save('tv2v_hist',hist)}
+function card(item,pct,opts={}){
   const el=document.createElement('div');el.className='card f';el.tabIndex=0;
   el.innerHTML=`<div class="pic">${esc(item.name)}${item.img?`<img loading="lazy" src="${esc(item.img)}" alt="" onerror="this.remove()">`:''}${pct?`<i class="prog" style="width:${pct}%"></i>`:''}</div>
-  <div class="nm">${esc(item.name)}</div><button class="star" tabindex="-1" aria-label="Favorito">${favs[item.key]?'★':'☆'}</button>`;
-  el.onclick=e=>{if(e.target.className==='star'){toggleFav(item);e.target.textContent=favs[item.key]?'★':'☆';return}open(item)};
+  <div class="nm">${esc(item.name)}</div><button class="star" tabindex="-1" aria-label="Favorito">${favs[item.key]?'★':'☆'}</button>${opts.removeKey?'<button class="rm" aria-label="Remover de Continuar assistindo">✕</button>':''}`;
+  el.onclick=e=>{
+    if(e.target.classList.contains('rm')){delete hist[opts.removeKey];save('tv2v_hist',hist);home();return}
+    if(e.target.classList.contains('star')){toggleFav(item);e.target.textContent=favs[item.key]?'★':'☆';return}
+    if(opts.onOpen)opts.onOpen();else open(item)};
   return el;
 }
 function toggleFav(item){if(favs[item.key])delete favs[item.key];else favs[item.key]=item;save('tv2v_fav',favs)}
@@ -180,14 +194,31 @@ function wire(){app.querySelectorAll('[data-go]').forEach(b=>b.onclick=async()=>
   else try{await load(cfg);home()}catch(e){home();alert('Não consegui atualizar: '+e.message)}
 })}
 function home(){
-  goBack=null;
-  app.innerHTML=header()+`<div class="big">${Object.keys(NAMES).map(t=>`<button data-t="${t}">${NAMES[t]}</button>`).join('')}</div><div id="rows"></div>`;
+  goBack=null;pruneHist();
+  const withImg=list=>list.filter(i=>i.img);
+  const heroItem=[...withImg(data.movie),...withImg(data.series),...withImg(data.live),...allItems()][0];
+  const hero=heroItem?`<section class="hero">${heroItem.img?`<img class="bg" src="${esc(heroItem.img)}" alt="" onerror="this.remove()">`:''}<div class="shade"></div>
+    <div class="info"><div class="tag">Destaque</div><h2>${esc(heroItem.name)}</h2><div class="cat">${esc(NAMES[heroItem.type]||'')}${heroItem.cat?' · '+esc(heroItem.cat):''}</div>
+    <button class="play" id="heroPlay">▶ Assistir</button></div></section>`:'';
+  app.innerHTML=header()+hero+`<div class="big">${Object.keys(NAMES).map(t=>`<button data-t="${t}">${NAMES[t]}</button>`).join('')}</div><div id="rows"></div>`;
   wire();app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>browse(b.dataset.t));
-  const row=(title,list)=>{if(!list.length)return;const h=document.createElement('h2');h.textContent=title;const r=document.createElement('div');r.className='row';
-    list.forEach(([i,p,fn])=>{const c=card(i,p);if(fn)c.onclick=e=>{if(e.target.className==='star'){toggleFav(i);e.target.textContent=favs[i.key]?'★':'☆'}else fn()};r.append(c)});$('#rows').append(h,r)};
-  row('Continuar assistindo',Object.values(hist).sort((a,b)=>b.ts-a.ts).slice(0,20).map(h=>[h.card,h.d?h.t/h.d*100:0,()=>play(h.media,h.card,h.t)]));
-  row('Favoritos',Object.values(favs).map(i=>[i,0]));
-  app.querySelector('[data-t]').focus();
+  if(heroItem)$('#heroPlay').onclick=()=>open(heroItem);
+  const row=(title,entries,type)=>{
+    if(!entries.length)return;
+    const head=document.createElement('div');head.className='rowhead';
+    head.innerHTML=`<h2>${esc(title)}</h2>${type?'<button>Ver tudo</button>':''}`;
+    if(type)head.querySelector('button').onclick=()=>browse(type);
+    const r=document.createElement('div');r.className='row';
+    entries.forEach(([i,p,opts])=>r.append(card(i,p,opts)));
+    $('#rows').append(head,r)};
+  row('Continuar assistindo',Object.entries(hist).sort((a,b)=>b[1].ts-a[1].ts).slice(0,20)
+    .map(([k,h])=>[h.card,h.d?h.t/h.d*100:0,{removeKey:k,onOpen:()=>play(h.media,h.card,h.t)}]));
+  row('Favoritos',Object.values(favs).slice(0,20).map(i=>[i,0]));
+  for(const t of ['movie','series','live']){
+    const list=[...withImg(data[t]),...data[t].filter(i=>!i.img)].slice(0,20);
+    row(NAMES[t],list.map(i=>[i,0]),t);
+  }
+  ($('#heroPlay')||app.querySelector('[data-t]'))?.focus();
 }
 function fill(grid,list){
   grid.innerHTML='';let n=0;
@@ -257,7 +288,7 @@ function remember(force){
   const live=cur.media.type==='live', t=live?0:v.currentTime, d=live?0:v.duration||0;
   if(!live&&(t<10||!d))return;
   lastSave=Date.now();
-  if(!live&&t/d>.95)delete hist[cur.card.key];
+  if(!live&&finished(t,d))delete hist[cur.card.key];
   else hist[cur.card.key]={media:cur.media,card:cur.card,t,d,ts:Date.now()};
   save('tv2v_hist',hist);
 }
@@ -305,7 +336,7 @@ addEventListener('keydown',e=>{
 function applyProgress(){
   if(!window.Android)return;let p;try{p=JSON.parse(Android.progress())}catch{return}
   for(const [k,h] of Object.entries(hist))if((h.media.key||h.media.url)===p.id){
-    if(p.t/p.d>.95)delete hist[k];else{h.t=p.t;h.d=p.d}save('tv2v_hist',hist)}
+    if(finished(p.t,p.d))delete hist[k];else{h.t=p.t;h.d=p.d}save('tv2v_hist',hist)}
 }
 window.onResumeApp=()=>{applyProgress();if($('#rows'))home()};
 window.back2v=()=>{if(!goBack)return false;goBack();return true};
