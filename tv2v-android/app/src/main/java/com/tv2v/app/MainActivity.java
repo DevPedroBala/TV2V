@@ -30,7 +30,9 @@ public class MainActivity extends Activity {
     private long updateDownloadId = -1;
     private String pendingUpdateUrl;
     private Uri pendingInstallUri;
-    private boolean updateCheckStarted;
+    private volatile boolean updateCheckRunning;
+    private long lastUpdateCheckAt;
+    private AlertDialog updateDialog;
 
     private final BroadcastReceiver downloadReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -109,10 +111,16 @@ public class MainActivity extends Activity {
         checkForUpdate();
     }
 
-    /* Consulta a última release publicada no GitHub, sem travar a abertura do app. */
+    /*
+     * Consulta a última release publicada no GitHub, sem travar a abertura do app.
+     * Roda na abertura e ao voltar do segundo plano, no máximo 1 vez a cada 5 minutos.
+     */
     private void checkForUpdate() {
-        if (updateCheckStarted) return;
-        updateCheckStarted = true;
+        long now = System.currentTimeMillis();
+        if (updateCheckRunning || now - lastUpdateCheckAt < 5 * 60 * 1000L) return;
+        if (updateDialog != null && updateDialog.isShowing()) return;
+        lastUpdateCheckAt = now;
+        updateCheckRunning = true;
         new Thread(() -> {
             HttpURLConnection connection = null;
             try {
@@ -161,6 +169,7 @@ public class MainActivity extends Activity {
                 // Sem internet ou sem release: o app abre normalmente.
             } finally {
                 if (connection != null) connection.disconnect();
+                updateCheckRunning = false;
             }
         }).start();
     }
@@ -178,13 +187,15 @@ public class MainActivity extends Activity {
     }
 
     private void showUpdateDialog(String version, String apkUrl) {
-        if (isFinishing()) return;
-        new AlertDialog.Builder(this)
+        if (isFinishing() || isDestroyed()) return;
+        if (updateDialog != null && updateDialog.isShowing()) return;
+        updateDialog = new AlertDialog.Builder(this)
                 .setTitle("Atualização disponível")
                 .setMessage("Uma nova versão do TV2V está disponível: " + version
                         + ".\n\nQuer atualizar agora?")
                 .setPositiveButton("Atualizar", (dialog, which) -> startUpdate(apkUrl))
                 .setNegativeButton("Depois", null)
+                .setOnDismissListener(dialog -> updateDialog = null)
                 .show();
     }
 
@@ -299,6 +310,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        checkForUpdate();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         web.evaluateJavascript("window.onResumeApp&&onResumeApp()", null);
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O
